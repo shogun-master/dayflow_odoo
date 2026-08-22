@@ -11,7 +11,7 @@ import Employees from "../pages/admin/Employees";
 import AdminAttendance from "../pages/admin/AdminAttendance";
 import LeaveRequests from "../pages/admin/LeaveRequests";
 import AdminPayroll from "../pages/admin/AdminPayroll";
-import "./index.css";
+import "../index.css";
 
 const AppRoutes = () => {
   return (
