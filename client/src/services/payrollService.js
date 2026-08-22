@@ -1,4 +1,6 @@
+import api from "./api";
+
 export const getPayrollData = async () => {
-  // Placeholder - payroll service logic will be implemented later
-  return {};
+  const { data } = await api.get("/payroll/data");
+  return Array.isArray(data) ? data : data.payroll || [];
 };

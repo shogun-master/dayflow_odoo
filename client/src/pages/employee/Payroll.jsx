@@ -1,3 +1,9 @@
+import { useEffect, useState } from "react";
+import { getPayrollData } from "../../services/payrollService";
+import { DataState, PageHeader, Panel, StatGrid, Table, formatMoney } from "../../components/Ui";
+
 export default function Payroll() {
-  return <div>Payroll</div>;
+  const [records, setRecords] = useState([]); const [state, setState] = useState({ loading: true, error: "" });
+  const load = async () => { try { setRecords(await getPayrollData()); setState({ loading: false, error: "" }); } catch (error) { setState({ loading: false, error: error?.response?.data?.message || "We could not load payroll data." }); } }; useEffect(() => { load(); }, []);
+  const latest = records[0] || {}; return <div className="page-stack"><PageHeader title="My payroll" description="Review your compensation history and pay details." /><DataState loading={state.loading} error={state.error} onRetry={load}><StatGrid stats={[{ label: "Basic salary", value: formatMoney(latest.basicSalary) }, { label: "Allowances", value: formatMoney(latest.allowances), tone: "blue" }, { label: "Deductions", value: formatMoney(latest.deductions), tone: "rose" }, { label: "Net pay", value: formatMoney(latest.netPay), tone: "gold" }]} /><Panel title="Payroll history">{!records.length ? <DataState empty="No payroll records available." /> : <Table headers={["Month", "Basic salary", "Allowances", "Deductions", "Net pay"]}>{records.map((record) => <tr key={record.id || record.month}><td>{record.month}</td><td>{formatMoney(record.basicSalary)}</td><td>{formatMoney(record.allowances)}</td><td>{formatMoney(record.deductions)}</td><td><strong>{formatMoney(record.netPay)}</strong></td></tr>)}</Table>}</Panel></DataState></div>;
 }

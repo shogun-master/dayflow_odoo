@@ -1,5 +1,5 @@
-import { NavLink, Outlet, useLocation } from "react-router-dom";
-import { useAuth } from "../context/AuthContext";
+import { Outlet } from "react-router-dom";
+import AppShell from "../components/AppShell";
 
 const navItems = [
   { label: "Dashboard", to: "/admin/dashboard" },
@@ -189,66 +189,5 @@ const layoutStyles = `
 `;
 
 export default function AdminLayout({ children }) {
-  const location = useLocation();
-  const { logout } = useAuth ? useAuth() : {};
-
-  const currentTitle = pageTitles[location.pathname] || "Admin";
-
-  const handleLogout = () => {
-    if (typeof logout === "function") {
-      logout();
-      return;
-    }
-
-    console.log("Logout requested");
-  };
-
-  const content = children ?? <Outlet />;
-
-  return (
-    <>
-      <style>{layoutStyles}</style>
-      <div className="admin-layout">
-        <aside className="admin-sidebar" aria-label="Admin sidebar navigation">
-          <div className="admin-brand" aria-label="Dayflow branding">
-            <span className="admin-brand-mark">D</span>
-            <span>Dayflow</span>
-          </div>
-
-          <nav className="admin-nav" aria-label="Admin navigation">
-            {navItems.map(({ label, to }) => (
-              <NavLink
-                key={to}
-                to={to}
-                className={({ isActive }) =>
-                  ["admin-nav-link", isActive ? "active" : ""].filter(Boolean).join(" ")
-                }
-              >
-                {label}
-              </NavLink>
-            ))}
-          </nav>
-
-          <div className="admin-sidebar-footer">
-            <button type="button" className="admin-logout" onClick={handleLogout}>
-              Logout
-            </button>
-          </div>
-        </aside>
-
-        <div className="admin-main">
-          <header className="admin-topbar">
-            <div className="admin-topbar-title">{currentTitle}</div>
-            <div className="admin-topbar-actions">
-              <button type="button" className="admin-topbar-button" onClick={handleLogout}>
-                Logout
-              </button>
-            </div>
-          </header>
-
-          <main className="admin-content">{content}</main>
-        </div>
-      </div>
-    </>
-  );
+  return <AppShell admin>{children ?? <Outlet />}</AppShell>;
 }

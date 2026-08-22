@@ -1,3 +1,15 @@
+import { useEffect, useState } from "react";
+import { useAuth } from "../../context/AuthContext";
+import * as userService from "../../services/userService";
+import { DataState, PageHeader, Panel } from "../../components/Ui";
+
 export default function Profile() {
-  return <div>Profile</div>;
+  const { user, updateProfile } = useAuth();
+  const [profile, setProfile] = useState(null);
+  const [form, setForm] = useState({ phone: "", address: "", profilePicture: "" });
+  const [state, setState] = useState({ loading: true, error: "", saving: false, success: "" });
+  const load = async () => { setState((current) => ({ ...current, loading: true, error: "" })); try { const data = await userService.getCurrentUser(); setProfile(data); setForm({ phone: data.phone || "", address: data.address || "", profilePicture: data.profilePicture || "" }); setState((current) => ({ ...current, loading: false })); } catch (error) { setState((current) => ({ ...current, loading: false, error: error?.response?.data?.message || "We could not load your profile." })); } };
+  useEffect(() => { load(); }, []);
+  const save = async (event) => { event.preventDefault(); setState((current) => ({ ...current, saving: true, error: "", success: "" })); try { await updateProfile(form); setState((current) => ({ ...current, saving: false, success: "Profile saved successfully." })); } catch (error) { setState((current) => ({ ...current, saving: false, error: error?.response?.data?.message || "We could not save your profile." })); } };
+  return <div className="page-stack"><PageHeader title="My profile" description="Keep your personal details up to date." /><DataState loading={state.loading} error={state.error} onRetry={load}>{profile && <div className="profile-grid"><Panel title="Personal information"><form className="profile-form" onSubmit={save}><div className="profile-identity"><span className="large-avatar">{(profile.name || user?.name || "U").slice(0, 1).toUpperCase()}</span><div><h3>{profile.name}</h3><p>{profile.email}</p></div></div><label>Full name<input value={profile.name || ""} disabled /></label><label>Email<input value={profile.email || ""} disabled /></label><label>Phone<input value={form.phone} onChange={(event) => setForm({ ...form, phone: event.target.value })} placeholder="Add a phone number" /></label><label>Address<textarea value={form.address} onChange={(event) => setForm({ ...form, address: event.target.value })} placeholder="Add your address" rows="3" /></label>{state.success && <div className="success-message">{state.success}</div>}<button className="primary-button" disabled={state.saving}>{state.saving ? "Saving..." : "Save changes"}</button></form></Panel><Panel title="Employee information"><div className="detail-list"><div><span>Employee ID</span><strong>{profile.employeeId || "—"}</strong></div><div><span>Role</span><strong>{profile.role || "—"}</strong></div><div><span>Department</span><strong>{profile.department || "—"}</strong></div><div><span>Position</span><strong>{profile.jobTitle || "—"}</strong></div><div><span>Joined</span><strong>{profile.createdAt ? new Date(profile.createdAt).toLocaleDateString() : "—"}</strong></div></div></Panel></div>}</DataState></div>;
 }

@@ -1,3 +1,5 @@
+import AppShell from "../components/AppShell";
+
 export default function EmployeeLayout({ children }) {
-  return <div>{children}</div>;
+  return <AppShell>{children}</AppShell>;
 }
