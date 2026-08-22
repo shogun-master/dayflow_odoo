@@ -205,12 +205,28 @@ const dashboardStyles = `
   }
 
   .state-box {
-    padding: 18px 14px;
-    border-radius: 12px;
-    background: #f9fafb;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 140px;
+    padding: 20px 16px;
+    border-radius: 14px;
+    background: linear-gradient(180deg, #f9fafb 0%, #f3f4f6 100%);
     border: 1px dashed #d1d5db;
     color: #6b7280;
     font-weight: 600;
+    text-align: center;
+    line-height: 1.5;
+  }
+
+  .state-box.loading {
+    color: #475569;
+  }
+
+  .state-box.error {
+    background: linear-gradient(180deg, #fff7ed 0%, #fffbeb 100%);
+    border-color: #fdba74;
+    color: #9a4d00;
   }
 
   @media (max-width: 900px) {
@@ -238,7 +254,7 @@ export default function AdminDashboard() {
     return (
       <div className="admin-dashboard">
         <style>{dashboardStyles}</style>
-        <div className="state-box">Loading dashboard data...</div>
+        <div className="state-box loading">Loading dashboard data...</div>
       </div>
     );
   }
@@ -247,7 +263,7 @@ export default function AdminDashboard() {
     return (
       <div className="admin-dashboard">
         <style>{dashboardStyles}</style>
-        <div className="state-box">Unable to load dashboard data right now.</div>
+        <div className="state-box error">Unable to load dashboard data right now.</div>
       </div>
     );
   }
@@ -278,7 +294,7 @@ export default function AdminDashboard() {
         </div>
 
         {recentLeaveRequests.length === 0 ? (
-          <div className="state-box">No leave requests found.</div>
+          <div className="state-box empty">No leave requests found.</div>
         ) : (
           <div className="table-wrap">
             <table>
@@ -319,7 +335,7 @@ export default function AdminDashboard() {
         </div>
 
         {todayAttendance.length === 0 ? (
-          <div className="state-box">No attendance records available for today.</div>
+          <div className="state-box empty">No attendance records available for today.</div>
         ) : (
           <div className="table-wrap">
             <table>

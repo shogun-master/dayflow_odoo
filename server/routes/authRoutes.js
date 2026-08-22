@@ -1,12 +1,15 @@
 const express = require("express");
+const { registerUser, authUser, logoutUser } = require("../controllers/authController");
+
 const router = express.Router();
 
-router.post("/register", (req, res) => {
-  res.json({ message: "Auth register endpoint - will implement later" });
-});
+// POST /api/auth/register
+router.post("/register", registerUser);
 
-router.post("/login", (req, res) => {
-  res.json({ message: "Auth login endpoint - will implement later" });
-});
+// POST /api/auth/login
+router.post("/login", authUser);
+
+// POST /api/auth/logout
+router.post("/logout", logoutUser);
 
 module.exports = router;

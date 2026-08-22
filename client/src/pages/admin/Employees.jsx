@@ -262,12 +262,28 @@ const employeeStyles = `
   }
 
   .state-box {
-    padding: 18px 14px;
-    border-radius: 12px;
-    background: #f9fafb;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 140px;
+    padding: 20px 16px;
+    border-radius: 14px;
+    background: linear-gradient(180deg, #f9fafb 0%, #f3f4f6 100%);
     border: 1px dashed #d1d5db;
     color: #6b7280;
     font-weight: 600;
+    text-align: center;
+    line-height: 1.5;
+  }
+
+  .state-box.loading {
+    color: #475569;
+  }
+
+  .state-box.error {
+    background: linear-gradient(180deg, #fff7ed 0%, #fffbeb 100%);
+    border-color: #fdba74;
+    color: #9a4d00;
   }
 
   @media (max-width: 760px) {
@@ -310,7 +326,7 @@ export default function Employees() {
     return (
       <div className="employees-page">
         <style>{employeeStyles}</style>
-        <div className="state-box">Loading employees...</div>
+        <div className="state-box loading">Loading employees...</div>
       </div>
     );
   }
@@ -319,7 +335,7 @@ export default function Employees() {
     return (
       <div className="employees-page">
         <style>{employeeStyles}</style>
-        <div className="state-box">Unable to load employee data right now.</div>
+        <div className="state-box error">Unable to load employee data right now.</div>
       </div>
     );
   }
@@ -367,7 +383,7 @@ export default function Employees() {
         </h2>
 
         {filteredEmployees.length === 0 ? (
-          <div className="state-box">No employees match your current search or filter.</div>
+          <div className="state-box empty">No employees match your current search or filter.</div>
         ) : (
           <div className="table-wrap">
             <table>
