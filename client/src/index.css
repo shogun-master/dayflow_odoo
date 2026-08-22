@@ -1,0 +1,7 @@
+/* Base styles – expand as needed */
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif, "Apple Color Emoji", "Google Noto Emoji", "Twemoji", "segmented";
+  background: #fff;
+  color: #111;
+}

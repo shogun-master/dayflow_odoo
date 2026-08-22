@@ -1,0 +1,12 @@
+{
+  "name": "dayflow",
+  "version": "1.0.0",
+  "description": "Dayflow HRMS - Full stack application",
+  "scripts": {
+    "dev": "concurrently \"npm run dev --prefix server\" \"npm run dev --prefix client\"",
+    "start": "concurrently \"npm start --prefix server\" \"npm run dev --prefix client\"",
+    "install-all": "npm install && npm run install-all-client && npm run install-all-server",
+    "install-all-client": "cd client && npm install",
+    "install-all-server": "cd server && npm install"
+  }
+}
