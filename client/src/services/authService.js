@@ -13,7 +13,7 @@ export const login = async (credentials) => {
 };
 
 /**
- * @param {{ employeeId: string, name: string, email: string, password: string }} userData
+ * @param {{ name: string, email: string, password: string }} userData
  * @returns {Promise<{ user: object, token: string }>}
  * Mirrors registerUser's response shape. Note: the backend always
  * hardcodes role: "Employee" on public registration regardless of what's

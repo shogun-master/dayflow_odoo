@@ -1,4 +1,4 @@
 export const ROLES = {
-  ADMIN: "Admin",
-  EMPLOYEE: "Employee",
+  ADMIN: "admin",
+  EMPLOYEE: "user",
 };

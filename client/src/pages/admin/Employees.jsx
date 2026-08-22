@@ -1,64 +1,9 @@
-import { useMemo, useState } from "react";
-
-const mockEmployees = [
-  {
-    id: "EMP001",
-    name: "Aisha Patel",
-    email: "aisha.patel@dayflow.com",
-    phone: "+1 (415) 555-0142",
-    department: "Engineering",
-    designation: "Frontend Developer",
-    status: "Active",
-    joiningDate: "2024-01-18",
-  },
-  {
-    id: "EMP002",
-    name: "Daniel Kim",
-    email: "daniel.kim@dayflow.com",
-    phone: "+1 (415) 555-0187",
-    department: "Human Resources",
-    designation: "HR Manager",
-    status: "Active",
-    joiningDate: "2023-06-12",
-  },
-  {
-    id: "EMP003",
-    name: "Priya Shah",
-    email: "priya.shah@dayflow.com",
-    phone: "+1 (415) 555-0135",
-    department: "Finance",
-    designation: "Payroll Analyst",
-    status: "On Leave",
-    joiningDate: "2022-09-05",
-  },
-  {
-    id: "EMP004",
-    name: "Marcus Lewis",
-    email: "marcus.lewis@dayflow.com",
-    phone: "+1 (415) 555-0103",
-    department: "Operations",
-    designation: "Operations Lead",
-    status: "Inactive",
-    joiningDate: "2021-10-20",
-  },
-  {
-    id: "EMP005",
-    name: "Sophia Nguyen",
-    email: "sophia.nguyen@dayflow.com",
-    phone: "+1 (415) 555-0178",
-    department: "Marketing",
-    designation: "Marketing Specialist",
-    status: "Active",
-    joiningDate: "2024-03-09",
-  },
-];
-
-const statusOptions = ["All", "Active", "Inactive", "On Leave"];
+import { useState, useEffect, useCallback } from "react";
+import * as userService from "../../services/userService";
 
 const statusStyles = {
   Active: "status-badge active",
   Inactive: "status-badge inactive",
-  "On Leave": "status-badge on-leave",
 };
 
 const employeeStyles = `
@@ -72,8 +17,16 @@ const employeeStyles = `
 
   .employees-header {
     display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+
+  .employees-title-group {
+    display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 4px;
   }
 
   .employees-title {
@@ -87,7 +40,23 @@ const employeeStyles = `
   .employees-subtitle {
     margin: 0;
     color: #6b7280;
-    font-size: 1rem;
+    font-size: 0.95rem;
+  }
+
+  .btn-primary {
+    border: none;
+    border-radius: 12px;
+    background: #2563eb;
+    color: #ffffff;
+    font-weight: 700;
+    padding: 10px 18px;
+    font-size: 0.95rem;
+    cursor: pointer;
+    transition: background 0.2s ease;
+  }
+
+  .btn-primary:hover {
+    background: #1d4ed8;
   }
 
   .employees-toolbar {
@@ -104,8 +73,7 @@ const employeeStyles = `
   }
 
   .search-field {
-    flex: 1 1 240px;
-    min-width: 180px;
+    flex: 1 1 220px;
   }
 
   .search-input,
@@ -168,12 +136,11 @@ const employeeStyles = `
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    padding: 6px 10px;
+    padding: 4px 10px;
     border-radius: 999px;
     font-size: 0.75rem;
     font-weight: 700;
     border: 1px solid transparent;
-    white-space: nowrap;
   }
 
   .status-badge.active {
@@ -188,297 +155,570 @@ const employeeStyles = `
     border-color: #fca5a5;
   }
 
-  .status-badge.on-leave {
-    background: #fff7ed;
-    color: #c2410c;
-    border-color: #fdba74;
-  }
-
   .action-button {
     border: none;
-    border-radius: 10px;
+    border-radius: 8px;
     background: #eff6ff;
     color: #1d4ed8;
     font-weight: 700;
-    padding: 8px 12px;
+    padding: 6px 12px;
     cursor: pointer;
-    transition: background 0.2s ease;
+    font-size: 0.85rem;
   }
 
   .action-button:hover {
     background: #dbeafe;
   }
 
-  .details-panel {
-    background: #ffffff;
-    border: 1px solid #e5e7eb;
-    border-radius: 18px;
-    padding: 20px 18px;
-    box-shadow: 0 10px 25px rgba(15, 23, 42, 0.04);
-  }
-
-  .details-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    margin-bottom: 18px;
-  }
-
-  .details-title {
-    margin: 0;
-    font-size: 1.2rem;
-    font-weight: 800;
-    color: #111827;
-  }
-
-  .details-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 16px;
-  }
-
-  .detail-item {
-    background: #f9fafb;
-    border: 1px solid #e5e7eb;
-    border-radius: 12px;
-    padding: 12px 14px;
-  }
-
-  .detail-label {
-    display: block;
-    margin-bottom: 4px;
-    color: #6b7280;
-    font-size: 0.78rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-  }
-
-  .detail-value {
-    margin: 0;
-    color: #111827;
-    font-weight: 600;
-  }
-
-  .state-box {
+  .modal-overlay {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: rgba(15, 23, 42, 0.5);
     display: flex;
     align-items: center;
     justify-content: center;
-    min-height: 140px;
-    padding: 20px 16px;
-    border-radius: 14px;
-    background: linear-gradient(180deg, #f9fafb 0%, #f3f4f6 100%);
-    border: 1px dashed #d1d5db;
+    z-index: 50;
+    padding: 20px;
+  }
+
+  .modal-card {
+    background: #ffffff;
+    border-radius: 18px;
+    padding: 24px;
+    width: 100%;
+    max-width: 560px;
+    max-height: 90vh;
+    overflow-y: auto;
+    box-shadow: 0 20px 40px rgba(0, 0, 0, 0.2);
+  }
+
+  .modal-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 20px;
+  }
+
+  .modal-title {
+    margin: 0;
+    font-size: 1.3rem;
+    font-weight: 800;
+  }
+
+  .close-btn {
+    background: transparent;
+    border: none;
+    font-size: 1.5rem;
+    cursor: pointer;
     color: #6b7280;
-    font-weight: 600;
-    text-align: center;
-    line-height: 1.5;
   }
 
-  .state-box.loading {
-    color: #475569;
+  .form-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
   }
 
-  .state-box.error {
-    background: linear-gradient(180deg, #fff7ed 0%, #fffbeb 100%);
-    border-color: #fdba74;
-    color: #9a4d00;
+  .form-grid.full {
+    grid-template-columns: 1fr;
   }
 
-  @media (max-width: 760px) {
-    .employees-toolbar {
-      flex-direction: column;
-      align-items: stretch;
-    }
+  .form-group {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
 
-    .details-grid {
-      grid-template-columns: 1fr;
-    }
+  .form-group label {
+    font-size: 0.82rem;
+    font-weight: 700;
+    color: #374151;
+  }
+
+  .form-group input,
+  .form-group select {
+    padding: 9px 12px;
+    border: 1px solid #d1d5db;
+    border-radius: 8px;
+    font-size: 0.9rem;
+  }
+
+  .modal-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+    margin-top: 20px;
+  }
+
+  .btn-secondary {
+    background: #f3f4f6;
+    color: #374151;
+    border: 1px solid #d1d5db;
+    border-radius: 8px;
+    padding: 8px 16px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  .alert-error {
+    background: #fef2f2;
+    border: 1px solid #fecaca;
+    color: #b91c1c;
+    padding: 10px 14px;
+    border-radius: 8px;
+    font-size: 0.88rem;
+    margin-bottom: 14px;
+  }
+
+  .pagination {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: 16px;
+    padding-top: 14px;
+    border-top: 1px solid #e5e7eb;
   }
 `;
 
 export default function Employees() {
+  const [users, setUsers] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
   const [searchTerm, setSearchTerm] = useState("");
-  const [statusFilter, setStatusFilter] = useState("All");
-  const [selectedEmployee, setSelectedEmployee] = useState(mockEmployees[0]);
-  const [isLoading] = useState(false);
-  const [isError] = useState(false);
+  const [roleFilter, setRoleFilter] = useState("all");
+  const [activeFilter, setActiveFilter] = useState("all");
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
 
-  const filteredEmployees = useMemo(() => {
-    return mockEmployees.filter((employee) => {
-      const matchesSearch =
-        employee.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        employee.id.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        employee.email.toLowerCase().includes(searchTerm.toLowerCase());
+  // Modals
+  const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [selectedUser, setSelectedUser] = useState(null);
+  const [modalError, setModalError] = useState("");
+  const [modalSubmitting, setModalSubmitting] = useState(false);
 
-      const matchesStatus = statusFilter === "All" || employee.status === statusFilter;
+  // Form states
+  const [addForm, setAddForm] = useState({
+    name: "",
+    email: "",
+    password: "",
+    employeeId: "",
+    department: "",
+    designation: "",
+    role: "user",
+    phone: "",
+    address: "",
+  });
 
-      return matchesSearch && matchesStatus;
+  const [editForm, setEditForm] = useState({});
+
+  const fetchEmployees = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const params = { page, limit: 10 };
+      if (searchTerm.trim()) params.search = searchTerm.trim();
+      if (roleFilter !== "all") params.role = roleFilter;
+      if (activeFilter !== "all") params.isActive = activeFilter;
+
+      const data = await userService.getUsers(params);
+      setUsers(data.users || []);
+      setTotalPages(data.totalPages || 1);
+    } catch (err) {
+      setError(err?.response?.data?.message || "Failed to load employee list.");
+    } finally {
+      setLoading(false);
+    }
+  }, [page, searchTerm, roleFilter, activeFilter]);
+
+  useEffect(() => {
+    fetchEmployees();
+  }, [fetchEmployees]);
+
+  const handleAddSubmit = async (e) => {
+    e.preventDefault();
+    setModalError("");
+    setModalSubmitting(true);
+    try {
+      await userService.createEmployeeByAdmin(addForm);
+      setIsAddModalOpen(false);
+      setAddForm({
+        name: "",
+        email: "",
+        password: "",
+        employeeId: "",
+        department: "",
+        designation: "",
+        role: "user",
+        phone: "",
+        address: "",
+      });
+      fetchEmployees();
+    } catch (err) {
+      setModalError(err?.response?.data?.message || "Failed to create employee.");
+    } finally {
+      setModalSubmitting(false);
+    }
+  };
+
+  const handleEditOpen = (user) => {
+    setSelectedUser(user);
+    setEditForm({
+      name: user.name || "",
+      email: user.email || "",
+      employeeId: user.employeeId || "",
+      department: user.department || "",
+      designation: user.designation || "",
+      role: user.role || "user",
+      isActive: user.isActive,
+      phone: user.phone || "",
+      address: user.address || "",
     });
-  }, [searchTerm, statusFilter]);
+    setModalError("");
+  };
 
-  const selectedEmployeeData = selectedEmployee && filteredEmployees.some((emp) => emp.id === selectedEmployee.id)
-    ? selectedEmployee
-    : filteredEmployees[0] || null;
-
-  if (isLoading) {
-    return (
-      <div className="employees-page">
-        <style>{employeeStyles}</style>
-        <div className="state-box loading">Loading employees...</div>
-      </div>
-    );
-  }
-
-  if (isError) {
-    return (
-      <div className="employees-page">
-        <style>{employeeStyles}</style>
-        <div className="state-box error">Unable to load employee data right now.</div>
-      </div>
-    );
-  }
+  const handleEditSubmit = async (e) => {
+    e.preventDefault();
+    setModalError("");
+    setModalSubmitting(true);
+    try {
+      await userService.updateUserByAdmin(selectedUser.id, editForm);
+      setSelectedUser(null);
+      fetchEmployees();
+    } catch (err) {
+      setModalError(err?.response?.data?.message || "Failed to update employee.");
+    } finally {
+      setModalSubmitting(false);
+    }
+  };
 
   return (
     <div className="employees-page">
       <style>{employeeStyles}</style>
 
       <header className="employees-header">
-        <h1 className="employees-title">Employees</h1>
-        <p className="employees-subtitle">Manage and view employee information.</p>
+        <div className="employees-title-group">
+          <h1 className="employees-title">Employee Directory</h1>
+          <p className="employees-subtitle">Manage organization headcount, roles, and profiles.</p>
+        </div>
+        <button type="button" className="btn-primary" onClick={() => { setIsAddModalOpen(true); setModalError(""); }}>
+          + Add Employee
+        </button>
       </header>
 
-      <section className="employees-toolbar" aria-label="Employee filters and search">
+      <section className="employees-toolbar">
         <div className="search-field">
           <input
             type="text"
             className="search-input"
             value={searchTerm}
-            onChange={(event) => setSearchTerm(event.target.value)}
-            placeholder="Search employees..."
-            aria-label="Search employees"
+            onChange={(e) => { setSearchTerm(e.target.value); setPage(1); }}
+            placeholder="Search by name, email, or employee ID..."
           />
         </div>
 
-        <div className="search-field" style={{ maxWidth: 220 }}>
+        <div className="search-field" style={{ maxWidth: 160 }}>
           <select
             className="filter-select"
-            value={statusFilter}
-            onChange={(event) => setStatusFilter(event.target.value)}
-            aria-label="Filter employees by status"
+            value={roleFilter}
+            onChange={(e) => { setRoleFilter(e.target.value); setPage(1); }}
           >
-            {statusOptions.map((status) => (
-              <option key={status} value={status}>
-                {status}
-              </option>
-            ))}
+            <option value="all">All Roles</option>
+            <option value="user">Employee (user)</option>
+            <option value="admin">Admin</option>
+          </select>
+        </div>
+
+        <div className="search-field" style={{ maxWidth: 160 }}>
+          <select
+            className="filter-select"
+            value={activeFilter}
+            onChange={(e) => { setActiveFilter(e.target.value); setPage(1); }}
+          >
+            <option value="all">All Statuses</option>
+            <option value="true">Active</option>
+            <option value="false">Inactive</option>
           </select>
         </div>
       </section>
 
-      <section className="table-panel" aria-labelledby="employees-table-heading">
-        <h2 id="employees-table-heading" style={{ margin: "0 0 16px", fontSize: "1.2rem" }}>
-          Employee Directory
-        </h2>
+      {error && <div className="alert-error">{error}</div>}
 
-        {filteredEmployees.length === 0 ? (
-          <div className="state-box empty">No employees match your current search or filter.</div>
+      <section className="table-panel">
+        {loading ? (
+          <p>Loading employee directory...</p>
+        ) : users.length === 0 ? (
+          <p>No employees found matching criteria.</p>
         ) : (
           <div className="table-wrap">
             <table>
               <thead>
                 <tr>
                   <th>Employee ID</th>
-                  <th>Employee Name</th>
+                  <th>Name</th>
                   <th>Email</th>
                   <th>Department</th>
                   <th>Designation</th>
-                  <th>Employment Status</th>
+                  <th>Role</th>
+                  <th>Status</th>
                   <th>Action</th>
                 </tr>
               </thead>
               <tbody>
-                {filteredEmployees.map((employee) => (
-                  <tr key={employee.id}>
-                    <td>{employee.id}</td>
-                    <td className="employee-name">{employee.name}</td>
-                    <td>{employee.email}</td>
-                    <td>{employee.department}</td>
-                    <td>{employee.designation}</td>
+                {users.map((emp) => (
+                  <tr key={emp.id}>
+                    <td>{emp.employeeId || "-"}</td>
+                    <td className="employee-name">{emp.name}</td>
+                    <td>{emp.email}</td>
+                    <td>{emp.department || "-"}</td>
+                    <td>{emp.designation || "-"}</td>
+                    <td style={{ textTransform: "capitalize" }}>{emp.role}</td>
                     <td>
-                      <span className={statusStyles[employee.status] || "status-badge active"}>
-                        {employee.status}
+                      <span className={emp.isActive ? statusStyles.Active : statusStyles.Inactive}>
+                        {emp.isActive ? "Active" : "Inactive"}
                       </span>
                     </td>
                     <td>
                       <button
                         type="button"
                         className="action-button"
-                        onClick={() => setSelectedEmployee(employee)}
+                        onClick={() => handleEditOpen(emp)}
                       >
-                        View
+                        Edit
                       </button>
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
+
+            <div className="pagination">
+              <span>Page {page} of {totalPages}</span>
+              <div>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  disabled={page <= 1}
+                  onClick={() => setPage((p) => Math.max(p - 1, 1))}
+                  style={{ marginRight: 8 }}
+                >
+                  Previous
+                </button>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  disabled={page >= totalPages}
+                  onClick={() => setPage((p) => Math.min(p + 1, totalPages))}
+                >
+                  Next
+                </button>
+              </div>
+            </div>
           </div>
         )}
       </section>
 
-      {selectedEmployeeData && (
-        <section className="details-panel" aria-live="polite">
-          <div className="details-header">
-            <h2 className="details-title">Employee Details</h2>
-            <span className={statusStyles[selectedEmployeeData.status] || "status-badge active"}>
-              {selectedEmployeeData.status}
-            </span>
+      {/* Add Employee Modal */}
+      {isAddModalOpen && (
+        <div className="modal-overlay">
+          <div className="modal-card">
+            <div className="modal-header">
+              <h2 className="modal-title">Add New Employee</h2>
+              <button type="button" className="close-btn" onClick={() => setIsAddModalOpen(false)}>
+                &times;
+              </button>
+            </div>
+
+            {modalError && <div className="alert-error">{modalError}</div>}
+
+            <form onSubmit={handleAddSubmit}>
+              <div className="form-grid">
+                <div className="form-group">
+                  <label>Full Name *</label>
+                  <input
+                    type="text"
+                    required
+                    value={addForm.name}
+                    onChange={(e) => setAddForm({ ...addForm, name: e.target.value })}
+                  />
+                </div>
+                <div className="form-group">
+                  <label>Work Email *</label>
+                  <input
+                    type="email"
+                    required
+                    value={addForm.email}
+                    onChange={(e) => setAddForm({ ...addForm, email: e.target.value })}
+                  />
+                </div>
+                <div className="form-group">
+                  <label>Initial Password *</label>
+                  <input
+                    type="password"
+                    required
+                    minLength="8"
+                    value={addForm.password}
+                    onChange={(e) => setAddForm({ ...addForm, password: e.target.value })}
+                  />
+                </div>
+                <div className="form-group">
+                  <label>Employee ID</label>
+                  <input
+                    type="text"
+                    placeholder="EMP001"
+                    value={addForm.employeeId}
+                    onChange={(e) => setAddForm({ ...addForm, employeeId: e.target.value })}
+                  />
+                </div>
+                <div className="form-group">
+                  <label>Department</label>
+                  <input
+                    type="text"
+                    placeholder="Engineering"
+                    value={addForm.department}
+                    onChange={(e) => setAddForm({ ...addForm, department: e.target.value })}
+                  />
+                </div>
+                <div className="form-group">
+                  <label>Designation</label>
+                  <input
+                    type="text"
+                    placeholder="Developer"
+                    value={addForm.designation}
+                    onChange={(e) => setAddForm({ ...addForm, designation: e.target.value })}
+                  />
+                </div>
+                <div className="form-group">
+                  <label>Role</label>
+                  <select
+                    value={addForm.role}
+                    onChange={(e) => setAddForm({ ...addForm, role: e.target.value })}
+                  >
+                    <option value="user">Employee (user)</option>
+                    <option value="admin">Admin</option>
+                  </select>
+                </div>
+                <div className="form-group">
+                  <label>Phone</label>
+                  <input
+                    type="text"
+                    value={addForm.phone}
+                    onChange={(e) => setAddForm({ ...addForm, phone: e.target.value })}
+                  />
+                </div>
+              </div>
+
+              <div className="modal-actions">
+                <button type="button" className="btn-secondary" onClick={() => setIsAddModalOpen(false)}>
+                  Cancel
+                </button>
+                <button type="submit" className="btn-primary" disabled={modalSubmitting}>
+                  {modalSubmitting ? "Creating..." : "Create Employee"}
+                </button>
+              </div>
+            </form>
           </div>
+        </div>
+      )}
 
-          <div className="details-grid">
-            <div className="detail-item">
-              <span className="detail-label">Employee ID</span>
-              <p className="detail-value">{selectedEmployeeData.id}</p>
+      {/* Edit Employee Modal */}
+      {selectedUser && (
+        <div className="modal-overlay">
+          <div className="modal-card">
+            <div className="modal-header">
+              <h2 className="modal-title">Edit Employee: {selectedUser.name}</h2>
+              <button type="button" className="close-btn" onClick={() => setSelectedUser(null)}>
+                &times;
+              </button>
             </div>
 
-            <div className="detail-item">
-              <span className="detail-label">Full name</span>
-              <p className="detail-value">{selectedEmployeeData.name}</p>
-            </div>
+            {modalError && <div className="alert-error">{modalError}</div>}
 
-            <div className="detail-item">
-              <span className="detail-label">Email</span>
-              <p className="detail-value">{selectedEmployeeData.email}</p>
-            </div>
+            <form onSubmit={handleEditSubmit}>
+              <div className="form-grid">
+                <div className="form-group">
+                  <label>Full Name</label>
+                  <input
+                    type="text"
+                    value={editForm.name}
+                    onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
+                  />
+                </div>
+                <div className="form-group">
+                  <label>Work Email</label>
+                  <input
+                    type="email"
+                    value={editForm.email}
+                    onChange={(e) => setEditForm({ ...editForm, email: e.target.value })}
+                  />
+                </div>
+                <div className="form-group">
+                  <label>Employee ID</label>
+                  <input
+                    type="text"
+                    value={editForm.employeeId}
+                    onChange={(e) => setEditForm({ ...editForm, employeeId: e.target.value })}
+                  />
+                </div>
+                <div className="form-group">
+                  <label>Department</label>
+                  <input
+                    type="text"
+                    value={editForm.department}
+                    onChange={(e) => setEditForm({ ...editForm, department: e.target.value })}
+                  />
+                </div>
+                <div className="form-group">
+                  <label>Designation</label>
+                  <input
+                    type="text"
+                    value={editForm.designation}
+                    onChange={(e) => setEditForm({ ...editForm, designation: e.target.value })}
+                  />
+                </div>
+                <div className="form-group">
+                  <label>Role</label>
+                  <select
+                    value={editForm.role}
+                    onChange={(e) => setEditForm({ ...editForm, role: e.target.value })}
+                  >
+                    <option value="user">Employee (user)</option>
+                    <option value="admin">Admin</option>
+                  </select>
+                </div>
+                <div className="form-group">
+                  <label>Status</label>
+                  <select
+                    value={editForm.isActive ? "true" : "false"}
+                    onChange={(e) => setEditForm({ ...editForm, isActive: e.target.value === "true" })}
+                  >
+                    <option value="true">Active</option>
+                    <option value="false">Inactive</option>
+                  </select>
+                </div>
+                <div className="form-group">
+                  <label>Phone</label>
+                  <input
+                    type="text"
+                    value={editForm.phone}
+                    onChange={(e) => setEditForm({ ...editForm, phone: e.target.value })}
+                  />
+                </div>
+              </div>
 
-            <div className="detail-item">
-              <span className="detail-label">Phone</span>
-              <p className="detail-value">{selectedEmployeeData.phone}</p>
-            </div>
-
-            <div className="detail-item">
-              <span className="detail-label">Department</span>
-              <p className="detail-value">{selectedEmployeeData.department}</p>
-            </div>
-
-            <div className="detail-item">
-              <span className="detail-label">Designation</span>
-              <p className="detail-value">{selectedEmployeeData.designation}</p>
-            </div>
-
-            <div className="detail-item">
-              <span className="detail-label">Employment status</span>
-              <p className="detail-value">{selectedEmployeeData.status}</p>
-            </div>
-
-            <div className="detail-item">
-              <span className="detail-label">Joining date</span>
-              <p className="detail-value">{selectedEmployeeData.joiningDate}</p>
-            </div>
+              <div className="modal-actions">
+                <button type="button" className="btn-secondary" onClick={() => setSelectedUser(null)}>
+                  Cancel
+                </button>
+                <button type="submit" className="btn-primary" disabled={modalSubmitting}>
+                  {modalSubmitting ? "Saving..." : "Save Changes"}
+                </button>
+              </div>
+            </form>
           </div>
-        </section>
+        </div>
       )}
     </div>
   );

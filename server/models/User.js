@@ -5,8 +5,8 @@ const userSchema = new mongoose.Schema(
   {
     employeeId: {
       type: String,
-      required: [true, "Employee ID is required"],
       unique: true,
+      sparse: true,
       trim: true,
     },
     name: {
@@ -30,8 +30,8 @@ const userSchema = new mongoose.Schema(
     },
     role: {
       type: String,
-      enum: ["Employee", "Admin"],
-      default: "Employee",
+      enum: ["user", "admin"],
+      default: "user",
     },
     isVerified: {
       type: Boolean,
@@ -53,7 +53,7 @@ const userSchema = new mongoose.Schema(
       trim: true,
       default: "",
     },
-    jobTitle: {
+    designation: {
       type: String,
       trim: true,
       default: "",
@@ -63,12 +63,7 @@ const userSchema = new mongoose.Schema(
       trim: true,
       default: "",
     },
-    salary: {
-      type: Number,
-      default: 0,
-      min: [0, "Salary cannot be negative"],
-    },
-    profilePicture: {
+    profilePictureUrl: {
       type: String,
       default: "",
     },

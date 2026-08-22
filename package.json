@@ -8,5 +8,8 @@
     "install-all": "npm install && npm run install-all-client && npm run install-all-server",
     "install-all-client": "cd client && npm install",
     "install-all-server": "cd server && npm install"
+  },
+  "devDependencies": {
+    "concurrently": "^10.0.5"
   }
 }

@@ -1,367 +1,193 @@
+const asyncHandler = require("../utils/asyncHandler");
 const Attendance = require("../models/Attendance");
-const User = require("../models/User");
-
-// Helper function to normalize date to server local midnight
-function normalizeDate(dateObj) {
-  if (!(dateObj instanceof Date)) return null;
-  const normalized = new Date(
-    dateObj.getFullYear(),
-    dateObj.getMonth(),
-    dateObj.getDate()
-  );
-  return normalized;
-}
-
-// Helper function to get today's date normalized
-function getToday() {
-  return normalizeDate(new Date());
-}
 
 /**
- * POST /api/attendance/check-in
- * Authenticated employee only
+ * Returns normalized UTC start and end bounds for a given date value (default: today).
  */
-exports.checkIn = async (req, res) => {
-  try {
-    const employeeId = req.user.id || req.user._id;
-    if (!employeeId) {
-      return res.status(401).json({
-        success: false,
-        message: "Unauthenticated: no user ID in request",
-      });
-    }
-
-    const today = getToday();
-
-    // Check whether an attendance record already exists for today
-    const existingRecord = await Attendance.findOne({
-      user: employeeId,
-      date: today,
-    }).lean();
-
-    if (existingRecord && existingRecord.checkIn) {
-      return res.status(409).json({
-        success: false,
-        message: "Already checked in today",
-      });
-    }
-
-    // If record exists but checkIn is missing, or no record exists, create one
-    let attendance;
-    if (existingRecord) {
-      // Update existing record with check-in
-      attendance = await Attendance.findByIdAndUpdate(
-        existingRecord._id,
-        { checkIn: new Date() },
-        { new: true, runValidators: true }
-      );
-    } else {
-      // Create new record
-      attendance = new Attendance({
-        user: employeeId,
-        date: today,
-        checkIn: new Date(),
-        status: "present",
-      });
-      await attendance.save();
-    }
-
-    return res.status(201).json({
-      success: true,
-      message: "Check-in successful",
-      attendance: {
-        id: attendance._id,
-        user: attendance.user,
-        date: attendance.date,
-        checkIn: attendance.checkIn,
-        checkOut: attendance.checkOut,
-        status: attendance.status,
-      },
-    });
-  } catch (error) {
-    console.error("Check-in error:", error);
-    return res.status(500).json({
-      success: false,
-      message: "Internal server error during check-in",
-    });
-  }
+const dayRange = (value = new Date()) => {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+  const start = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
+  const end = new Date(start);
+  end.setUTCDate(end.getUTCDate() + 1);
+  return { start, end };
 };
 
 /**
- * PUT /api/attendance/check-out
- * Authenticated employee only
+ * Shape attendance record for API JSON output.
  */
-exports.checkOut = async (req, res) => {
-  try {
-    const employeeId = req.user.id || req.user._id;
-    if (!employeeId) {
-      return res.status(401).json({
-        success: false,
-        message: "Unauthenticated: no user ID in request",
-      });
-    }
-
-    const today = getToday();
-
-    // Find today's attendance record for the employee
-    const attendanceRecord = await Attendance.findOne({
-      user: employeeId,
-      date: today,
-    }).lean();
-
-    if (!attendanceRecord) {
-      return res.status(404).json({
-        success: false,
-        message: "No attendance record found for today",
-      });
-    }
-
-    // If check-in does not exist, reject
-    if (!attendanceRecord.checkIn) {
-      return res.status(400).json({
-        success: false,
-        message: "Check-in not completed: record exists but no check-in time",
-      });
-    }
-
-    // If check-out already exists, reject
-    if (attendanceRecord.checkOut) {
-      return res.status(400).json({
-        success: false,
-        message: "Check-out already recorded for today",
-      });
-    }
-
-    // Update check-out time
-    const updatedRecord = await Attendance.findByIdAndUpdate(
-      attendanceRecord._id,
-      { checkOut: new Date() },
-      { new: true, runValidators: true }
-    );
-
-    // Status is "present" if checkIn exists (regardless of check-out per business rules)
-    const status = "present";
-
-    return res.status(200).json({
-      success: true,
-      message: "Check-out successful",
-      attendance: {
-        id: updatedRecord._id,
-        user: updatedRecord.user,
-        date: updatedRecord.date,
-        checkIn: updatedRecord.checkIn,
-        checkOut: updatedRecord.checkOut,
-        status: status,
-      },
-    });
-  } catch (error) {
-    console.error("Check-out error:", error);
-    return res.status(500).json({
-      success: false,
-      message: "Internal server error during check-out",
-    });
+const serialize = (record) => {
+  let userPayload = record.user;
+  if (record.user && typeof record.user === "object" && record.user._id) {
+    userPayload = {
+      id: record.user._id,
+      name: record.user.name,
+      email: record.user.email,
+      employeeId: record.user.employeeId,
+      department: record.user.department,
+      designation: record.user.designation,
+    };
   }
+
+  return {
+    id: record._id,
+    user: userPayload,
+    date: record.date,
+    checkIn: record.checkIn,
+    checkOut: record.checkOut,
+    status: record.status,
+    createdAt: record.createdAt,
+    updatedAt: record.updatedAt,
+  };
 };
 
 /**
- * GET /api/attendance/my
- * Authenticated employee only - return only the employee's own attendance
+ * Determines date filtering window based on view parameter or single date.
  */
-exports.myAttendance = async (req, res) => {
+const windowFromQuery = (query) => {
+  if (query.view === "weekly") {
+    const todayRange = dayRange();
+    const end = todayRange.end;
+    const start = new Date(todayRange.start);
+    start.setUTCDate(start.getUTCDate() - 6);
+    return { start, end };
+  }
+  return query.date ? dayRange(query.date) : null;
+};
+
+/**
+ * @route   POST /api/attendance/check-in
+ * @access  Private (Employee/User)
+ */
+const checkIn = asyncHandler(async (req, res) => {
+  const range = dayRange();
+  const now = new Date();
+
+  // Check if an attendance record for today already exists
+  const existingRecord = await Attendance.findOne({
+    user: req.user._id,
+    date: { $gte: range.start, $lt: range.end },
+  });
+
+  if (existingRecord) {
+    res.status(409);
+    throw new Error("Already checked in today");
+  }
+
   try {
-    const employeeId = req.user.id || req.user._id;
-    if (!employeeId) {
-      return res.status(401).json({
-        success: false,
-        message: "Unauthenticated: no user ID in request",
-      });
+    const record = await Attendance.create({
+      user: req.user._id,
+      date: range.start,
+      checkIn: now,
+      status: "present",
+    });
+
+    res.status(201).json({ attendance: serialize(record) });
+  } catch (error) {
+    if (error.code === 11000) {
+      res.status(409);
+      throw new Error("Already checked in today");
     }
+    throw error;
+  }
+});
 
-    // Build query filter
-    const filter = { user: employeeId };
+/**
+ * @route   PUT /api/attendance/check-out
+ * @access  Private (Employee/User)
+ */
+const checkOut = asyncHandler(async (req, res) => {
+  const range = dayRange();
+  const now = new Date();
 
-    // Optional date range filtering
-    const { startDate, endDate } = req.query;
-    if (startDate || endDate) {
-      // Validate date formats
-      const parseDate = (str) => {
-        const valid = new Date(str);
-        if (isNaN(valid)) return null;
-        return valid;
-      };
+  const record = await Attendance.findOne({
+    user: req.user._id,
+    date: { $gte: range.start, $lt: range.end },
+  });
 
-      const start = parseDate(startDate);
-      const end = parseDate(endDate);
+  if (!record) {
+    res.status(400);
+    throw new Error("Check-in is required before check-out");
+  }
 
-      if (startDate && !start) {
-        return res.status(400).json({
-          success: false,
-          message: "Invalid startDate format. Use YYYY-MM-DD",
-        });
-      }
-      if (endDate && !end) {
-        return res.status(400).json({
-          success: false,
-          message: "Invalid endDate format. Use YYYY-MM-DD",
-        });
-      }
-      if (startDate && endDate && new Date(startDate) > new Date(endDate)) {
-        return res.status(400).json({
-          success: false,
-          message: "startDate must be before endDate",
-        });
-      }
+  if (record.checkOut) {
+    res.status(409);
+    throw new Error("Already checked out today");
+  }
 
-      // Apply date filters - normalize to compare at day level
-      filter.date = {};
-      if (startDate && endDate) {
-        // Both provided: range inclusive
-        filter.date.$gte = new Date(startDate + "T00:00:00.000Z");
-        filter.date.$lte = new Date(endDate + "T23:59:59.999Z");
-      } else if (startDate) {
-        // Only start date: from this date forward
-        filter.date.$gte = new Date(startDate + "T00:00:00.000Z");
-      } else if (endDate) {
-        // Only end date: up to this date
-        filter.date.$lte = new Date(endDate + "T23:59:59.999Z");
-      }
-    }
+  record.checkOut = now;
 
-    const attendanceRecords = await Attendance.find(filter)
+  // Status calculation: if total work hours < 4 hours, set to half_day
+  const diffHours = (now.getTime() - new Date(record.checkIn).getTime()) / (1000 * 60 * 60);
+  if (diffHours < 4) {
+    record.status = "half_day";
+  }
+
+  await record.save();
+  res.status(200).json({ attendance: serialize(record) });
+});
+
+/**
+ * @route   GET /api/attendance/my
+ * @access  Private (Employee/User)
+ */
+const myAttendance = asyncHandler(async (req, res) => {
+  const range = windowFromQuery(req.query);
+
+  if (req.query.date && !range) {
+    res.status(400);
+    throw new Error("Provided date is invalid");
+  }
+
+  const filter = { user: req.user._id };
+  if (range) {
+    filter.date = { $gte: range.start, $lt: range.end };
+  }
+
+  const records = await Attendance.find(filter).sort({ date: -1 }).lean();
+  res.status(200).json({ records: records.map(serialize) });
+});
+
+/**
+ * @route   GET /api/attendance/all
+ * @access  Private/Admin
+ */
+const allAttendance = asyncHandler(async (req, res) => {
+  const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
+  const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 20, 1), 100);
+  const skip = (page - 1) * limit;
+
+  const filter = {};
+  if (req.query.userId) {
+    filter.user = req.query.userId;
+  }
+
+  const range = windowFromQuery(req.query);
+  if (req.query.date && !range) {
+    res.status(400);
+    throw new Error("Provided date is invalid");
+  }
+  if (range) {
+    filter.date = { $gte: range.start, $lt: range.end };
+  }
+
+  const [records, total] = await Promise.all([
+    Attendance.find(filter)
+      .populate("user", "name email employeeId department designation")
       .sort({ date: -1 })
-      .lean();
+      .skip(skip)
+      .limit(limit)
+      .lean(),
+    Attendance.countDocuments(filter),
+  ]);
 
-    return res.status(200).json({
-      success: true,
-      attendance: attendanceRecords.map((record) => ({
-        id: record._id,
-        date: record.date,
-        checkIn: record.checkIn,
-        checkOut: record.checkOut,
-        status: record.status,
-      })),
-    });
-  } catch (error) {
-    console.error("myAttendance error:", error);
-    return res.status(500).json({
-      success: false,
-      message: "Internal server error retrieving attendance",
-    });
-  }
-};
+  res.status(200).json({
+    records: records.map(serialize),
+    page,
+    limit,
+    total,
+    totalPages: Math.max(Math.ceil(total / limit), 1),
+  });
+});
 
-/**
- * GET /api/attendance/all
- * Admin/HR only - return all attendance records with optional filters
- */
-exports.allAttendance = async (req, res) => {
-  try {
-    // Admin role check - will integrate with Member 1's auth middleware
-    // For now, proceed if user exists; role check is delegated to middleware
-    const adminId = req.user.id || req.user._id;
-    if (!adminId) {
-      return res.status(401).json({
-        success: false,
-        message: "Unauthenticated",
-      });
-    }
-
-    // Build query filter
-    const filter = {};
-
-    // Optional date filters
-    const { date, startDate, endDate, userId } = req.query;
-
-    if (userId) {
-      // Validate that userId is a valid ObjectId format (24 hex characters)
-      const validObjectId = /^[0-9a-f]{24}$/i.test(userId);
-      if (!validObjectId) {
-        return res.status(400).json({
-          success: false,
-          message: "Invalid userId format",
-        });
-      }
-      filter.user = userId;
-    }
-
-    if (date) {
-      // Validate date format YYYY-MM-DD
-      const validDate = new Date(date);
-      if (isNaN(validDate)) {
-        return res.status(400).json({
-          success: false,
-          message: "Invalid date format. Use YYYY-MM-DD",
-        });
-      }
-      // Normalize to compare at day level - filter for specific date
-      filter.date = {
-        $gte: new Date(date + "T00:00:00.000Z"),
-        $lte: new Date(date + "T23:59:59.999Z"),
-      };
-    }
-
-    if (startDate) {
-      const validStartDate = new Date(startDate);
-      if (isNaN(validStartDate)) {
-        return res.status(400).json({
-          success: false,
-          message: "Invalid startDate format. Use YYYY-MM-DD",
-        });
-      }
-      if (!filter.date) {
-        filter.date = {};
-      }
-      filter.date.$gte = new Date(startDate + "T00:00:00.000Z");
-    }
-
-    if (endDate) {
-      const validEndDate = new Date(endDate);
-      if (isNaN(validEndDate)) {
-        return res.status(400).json({
-          success: false,
-          message: "Invalid endDate format. Use YYYY-MM-DD",
-        });
-      }
-      if (!filter.date) {
-        filter.date = {};
-      }
-      // When both startDate and endDate are provided, endDate should be inclusive end
-      // But if only endDate is provided (without startDate), use it as upper bound
-      filter.date.$lte = new Date(endDate + "T23:59:59.999Z");
-    }
-
-    // If both startDate and endDate are provided, ensure startDate <= endDate
-    if (startDate && endDate) {
-      if (new Date(startDate) > new Date(endDate)) {
-        return res.status(400).json({
-          success: false,
-          message: "startDate must be before or equal to endDate",
-        });
-      }
-    }
-
-    // Populate employee name from User model
-    const attendanceRecords = await Attendance.find(filter)
-      .populate("user", "name")
-      .sort({ date: -1 })
-      .lean();
-
-    return res.status(200).json({
-      success: true,
-      attendance: attendanceRecords.map((record) => ({
-        id: record._id,
-        employee: record.user ? record.user.name : "Unknown",
-        date: record.date,
-        checkIn: record.checkIn,
-        checkOut: record.checkOut,
-        status: record.status,
-      })),
-    });
-  } catch (error) {
-    console.error("allAttendance error:", error);
-    return res.status(500).json({
-      success: false,
-      message: "Internal server error retrieving all attendance",
-    });
-  }
-};
+module.exports = { checkIn, checkOut, myAttendance, allAttendance };

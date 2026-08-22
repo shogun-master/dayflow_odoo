@@ -3,3 +3,4 @@ node_modules/
 .env.local
 dist/
 *.log
+server/server_output.txt

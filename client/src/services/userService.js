@@ -2,8 +2,6 @@ import api from "./api";
 
 /**
  * @returns {Promise<object>} The caller's own profile.
- * Mirrors server/controllers/UserController.js#getUserProfile — no id is
- * ever passed; the backend derives the target user from the JWT.
  */
 export const getCurrentUser = async () => {
   const { data } = await api.get("/users/profile");
@@ -11,11 +9,8 @@ export const getCurrentUser = async () => {
 };
 
 /**
- * Self-service profile update. Only send `phone`, `address`, and/or
- * `profilePicture` — the backend allow-lists to exactly those fields for
- * a Standard Employee and silently drops anything else (see
- * UserController.js#updateUserProfile), so there's no point sending more.
- * @param {{ phone?: string, address?: string, profilePicture?: string }} updates
+ * Self-service profile update for employee.
+ * @param {{ phone?: string, address?: string, profilePictureUrl?: string }} updates
  * @returns {Promise<object>} The updated profile.
  */
 export const updateProfile = async (updates) => {
@@ -41,5 +36,15 @@ export const getUsers = async (params = {}) => {
  */
 export const updateUserByAdmin = async (id, updates) => {
   const { data } = await api.put(`/users/${id}`, updates);
+  return data.user;
+};
+
+/**
+ * Admin-only. Create a new employee account.
+ * @param {object} userData
+ * @returns {Promise<object>} The created user.
+ */
+export const createEmployeeByAdmin = async (userData) => {
+  const { data } = await api.post("/users", userData);
   return data.user;
 };

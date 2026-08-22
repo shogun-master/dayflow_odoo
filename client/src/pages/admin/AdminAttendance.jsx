@@ -1,63 +1,18 @@
-import { useMemo, useState } from "react";
-
-const mockAttendanceRecords = [
-  {
-    id: "ATD-101",
-    employee: "Aisha Patel",
-    date: "2026-08-22",
-    checkIn: "09:00 AM",
-    checkOut: "06:00 PM",
-    status: "Present",
-  },
-  {
-    id: "ATD-102",
-    employee: "Daniel Kim",
-    date: "2026-08-22",
-    checkIn: "—",
-    checkOut: "—",
-    status: "Absent",
-  },
-  {
-    id: "ATD-103",
-    employee: "Priya Shah",
-    date: "2026-08-22",
-    checkIn: "09:15 AM",
-    checkOut: "02:30 PM",
-    status: "Half-day",
-  },
-  {
-    id: "ATD-104",
-    employee: "Marcus Lewis",
-    date: "2026-08-22",
-    checkIn: "—",
-    checkOut: "—",
-    status: "Leave",
-  },
-  {
-    id: "ATD-105",
-    employee: "Sophia Nguyen",
-    date: "2026-08-21",
-    checkIn: "08:55 AM",
-    checkOut: "05:50 PM",
-    status: "Present",
-  },
-  {
-    id: "ATD-106",
-    employee: "Liam Nguyen",
-    date: "2026-08-21",
-    checkIn: "—",
-    checkOut: "—",
-    status: "Absent",
-  },
-];
-
-const statusOptions = ["All", "Present", "Absent", "Half-day", "Leave"];
+import { useState, useEffect, useCallback } from "react";
+import * as attendanceService from "../../services/attendanceService";
 
 const statusStyles = {
-  Present: "status-badge present",
-  Absent: "status-badge absent",
-  "Half-day": "status-badge half-day",
-  Leave: "status-badge leave",
+  present: "status-badge present",
+  absent: "status-badge absent",
+  half_day: "status-badge half-day",
+  leave: "status-badge leave",
+};
+
+const statusLabels = {
+  present: "Present",
+  absent: "Absent",
+  half_day: "Half Day",
+  leave: "Leave",
 };
 
 const attendanceStyles = `
@@ -104,12 +59,10 @@ const attendanceStyles = `
 
   .filter-group {
     display: flex;
-    flex: 1 1 200px;
-    min-width: 180px;
+    flex: 1 1 180px;
     gap: 12px;
   }
 
-  .search-input,
   .filter-select,
   .date-input {
     width: 100%;
@@ -122,7 +75,6 @@ const attendanceStyles = `
     outline: none;
   }
 
-  .search-input:focus,
   .filter-select:focus,
   .date-input:focus {
     border-color: #3b82f6;
@@ -171,7 +123,7 @@ const attendanceStyles = `
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    padding: 6px 10px;
+    padding: 4px 10px;
     border-radius: 999px;
     font-size: 0.75rem;
     font-weight: 700;
@@ -180,195 +132,121 @@ const attendanceStyles = `
   }
 
   .status-badge.present {
-    background: #ecfdf5;
-    color: #047857;
-    border-color: #6ee7b7;
+    background: #e6f6ec;
+    color: #1e9e5a;
   }
 
   .status-badge.absent {
-    background: #fef2f2;
-    color: #b91c1c;
-    border-color: #fca5a5;
+    background: #fbeaea;
+    color: #d64545;
   }
 
   .status-badge.half-day {
-    background: #eff6ff;
-    color: #1d4ed8;
-    border-color: #93c5fd;
+    background: #fdf3dc;
+    color: #b9790a;
   }
 
   .status-badge.leave {
-    background: #f5f3ff;
-    color: #6d28d9;
-    border-color: #c4b5fd;
+    background: #efecfb;
+    color: #6b5ce0;
   }
 
-  .details-panel {
-    background: #ffffff;
-    border: 1px solid #e5e7eb;
-    border-radius: 18px;
-    padding: 20px 18px;
-    box-shadow: 0 10px 25px rgba(15, 23, 42, 0.04);
+  .alert-error {
+    padding: 12px 16px;
+    background: #fef2f2;
+    border: 1px solid #fecaca;
+    border-radius: 10px;
+    color: #b91c1c;
+    font-weight: 600;
   }
 
-  .details-header {
+  .pagination {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    gap: 12px;
-    margin-bottom: 18px;
+    margin-top: 16px;
+    padding-top: 14px;
+    border-top: 1px solid #e5e7eb;
   }
 
-  .details-title {
-    margin: 0;
-    font-size: 1.2rem;
-    font-weight: 800;
-    color: #111827;
-  }
-
-  .details-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 16px;
-  }
-
-  .detail-item {
-    background: #f9fafb;
-    border: 1px solid #e5e7eb;
-    border-radius: 12px;
-    padding: 12px 14px;
-  }
-
-  .detail-label {
-    display: block;
-    margin-bottom: 4px;
-    color: #6b7280;
-    font-size: 0.78rem;
+  .btn-secondary {
+    background: #f3f4f6;
+    color: #374151;
+    border: 1px solid #d1d5db;
+    border-radius: 8px;
+    padding: 8px 16px;
     font-weight: 700;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-  }
-
-  .detail-value {
-    margin: 0;
-    color: #111827;
-    font-weight: 600;
-  }
-
-  .state-box {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    min-height: 140px;
-    padding: 20px 16px;
-    border-radius: 14px;
-    background: linear-gradient(180deg, #f9fafb 0%, #f3f4f6 100%);
-    border: 1px dashed #d1d5db;
-    color: #6b7280;
-    font-weight: 600;
-    text-align: center;
-    line-height: 1.5;
-  }
-
-  .state-box.loading {
-    color: #475569;
-  }
-
-  .state-box.error {
-    background: linear-gradient(180deg, #fff7ed 0%, #fffbeb 100%);
-    border-color: #fdba74;
-    color: #9a4d00;
-  }
-
-  @media (max-width: 760px) {
-    .attendance-toolbar {
-      flex-direction: column;
-      align-items: stretch;
-    }
-
-    .filter-group {
-      flex-direction: column;
-    }
-
-    .details-grid {
-      grid-template-columns: 1fr;
-    }
+    cursor: pointer;
   }
 `;
 
+const formatTime = (isoString) => {
+  if (!isoString) return "-";
+  return new Date(isoString).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+};
+
+const formatDate = (isoString) => {
+  if (!isoString) return "-";
+  return new Date(isoString).toLocaleDateString(undefined, {
+    weekday: "short",
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+  });
+};
+
 export default function AdminAttendance() {
-  const [searchTerm, setSearchTerm] = useState("");
+  const [records, setRecords] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState("");
   const [selectedDate, setSelectedDate] = useState("");
-  const [statusFilter, setStatusFilter] = useState("All");
-  const [selectedRecord, setSelectedRecord] = useState(mockAttendanceRecords[0]);
-  const [isLoading] = useState(false);
-  const [isError] = useState(false);
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
 
-  const filteredRecords = useMemo(() => {
-    return mockAttendanceRecords.filter((record) => {
-      const matchesSearch =
-        record.employee.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        record.date.includes(searchTerm) ||
-        record.status.toLowerCase().includes(searchTerm.toLowerCase());
+  const fetchAttendance = useCallback(async () => {
+    setLoading(true);
+    setErrorMsg("");
+    try {
+      const params = { page, limit: 15 };
+      if (selectedDate) params.date = selectedDate;
 
-      const matchesDate = !selectedDate || record.date === selectedDate;
-      const matchesStatus = statusFilter === "All" || record.status === statusFilter;
+      const data = await attendanceService.getAllAttendance(params);
+      let fetchedRecords = data.records || [];
 
-      return matchesSearch && matchesDate && matchesStatus;
-    });
-  }, [searchTerm, selectedDate, statusFilter]);
+      if (statusFilter !== "all") {
+        fetchedRecords = fetchedRecords.filter((r) => r.status === statusFilter);
+      }
 
-  const selectedRecordData =
-    selectedRecord && filteredRecords.some((record) => record.id === selectedRecord.id)
-      ? selectedRecord
-      : filteredRecords[0] || null;
+      setRecords(fetchedRecords);
+      setTotalPages(data.totalPages || 1);
+    } catch (err) {
+      setErrorMsg(err?.response?.data?.message || "Failed to load org attendance logs.");
+    } finally {
+      setLoading(false);
+    }
+  }, [selectedDate, statusFilter, page]);
 
-  if (isLoading) {
-    return (
-      <div className="attendance-page">
-        <style>{attendanceStyles}</style>
-        <div className="state-box loading">Loading attendance records...</div>
-      </div>
-    );
-  }
-
-  if (isError) {
-    return (
-      <div className="attendance-page">
-        <style>{attendanceStyles}</style>
-        <div className="state-box error">Unable to load attendance records right now.</div>
-      </div>
-    );
-  }
+  useEffect(() => {
+    fetchAttendance();
+  }, [fetchAttendance]);
 
   return (
     <div className="attendance-page">
       <style>{attendanceStyles}</style>
 
       <header className="attendance-header">
-        <h1 className="attendance-title">Attendance</h1>
-        <p className="attendance-subtitle">View and monitor employee attendance records.</p>
+        <h1 className="attendance-title">Master Attendance Directory</h1>
+        <p className="attendance-subtitle">Monitor organization-wide daily check-ins and time logs.</p>
       </header>
 
-      <section className="attendance-toolbar" aria-label="Attendance filters">
+      <section className="attendance-toolbar">
         <div className="filter-group">
           <input
             type="date"
             className="date-input"
             value={selectedDate}
-            onChange={(event) => setSelectedDate(event.target.value)}
-            aria-label="Filter attendance by date"
-          />
-        </div>
-
-        <div className="filter-group">
-          <input
-            type="text"
-            className="search-input"
-            value={searchTerm}
-            onChange={(event) => setSearchTerm(event.target.value)}
-            placeholder="Search employee or status..."
-            aria-label="Search attendance records"
+            onChange={(e) => { setSelectedDate(e.target.value); setPage(1); }}
           />
         </div>
 
@@ -376,31 +254,42 @@ export default function AdminAttendance() {
           <select
             className="filter-select"
             value={statusFilter}
-            onChange={(event) => setStatusFilter(event.target.value)}
-            aria-label="Filter attendance by status"
+            onChange={(e) => setStatusFilter(e.target.value)}
           >
-            {statusOptions.map((option) => (
-              <option key={option} value={option}>
-                {option}
-              </option>
-            ))}
+            <option value="all">All Statuses</option>
+            <option value="present">Present</option>
+            <option value="half_day">Half Day</option>
+            <option value="absent">Absent</option>
+            <option value="leave">Leave</option>
           </select>
         </div>
+
+        {selectedDate && (
+          <button
+            type="button"
+            className="btn-secondary"
+            onClick={() => { setSelectedDate(""); setPage(1); }}
+          >
+            Clear Date Filter
+          </button>
+        )}
       </section>
 
-      <section className="table-panel" aria-labelledby="attendance-table-heading">
-        <h2 id="attendance-table-heading" style={{ margin: "0 0 16px", fontSize: "1.2rem" }}>
-          Attendance Records
-        </h2>
+      {errorMsg && <div className="alert-error">{errorMsg}</div>}
 
-        {filteredRecords.length === 0 ? (
-          <div className="state-box empty">No attendance records match the current filters.</div>
+      <section className="table-panel">
+        {loading ? (
+          <p>Loading attendance logs...</p>
+        ) : records.length === 0 ? (
+          <p>No attendance records match the current filters.</p>
         ) : (
           <div className="table-wrap">
             <table>
               <thead>
                 <tr>
                   <th>Employee</th>
+                  <th>Employee ID</th>
+                  <th>Department</th>
                   <th>Date</th>
                   <th>Check In</th>
                   <th>Check Out</th>
@@ -408,62 +297,55 @@ export default function AdminAttendance() {
                 </tr>
               </thead>
               <tbody>
-                {filteredRecords.map((record) => (
-                  <tr key={record.id}>
-                    <td className="employee-name">{record.employee}</td>
-                    <td>{record.date}</td>
-                    <td>{record.checkIn}</td>
-                    <td>{record.checkOut}</td>
-                    <td>
-                      <span className={statusStyles[record.status] || "status-badge present"}>
-                        {record.status}
-                      </span>
-                    </td>
-                  </tr>
-                ))}
+                {records.map((rec) => {
+                  const empName = typeof rec.user === "object" && rec.user ? rec.user.name : "Employee";
+                  const empId = typeof rec.user === "object" && rec.user ? rec.user.employeeId || "-" : "-";
+                  const dept = typeof rec.user === "object" && rec.user ? rec.user.department || "-" : "-";
+
+                  return (
+                    <tr key={rec.id}>
+                      <td className="employee-name">{empName}</td>
+                      <td>{empId}</td>
+                      <td>{dept}</td>
+                      <td>{formatDate(rec.date)}</td>
+                      <td>{formatTime(rec.checkIn)}</td>
+                      <td>{formatTime(rec.checkOut)}</td>
+                      <td>
+                        <span className={statusStyles[rec.status] || "status-badge present"}>
+                          {statusLabels[rec.status] || rec.status}
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
+
+            <div className="pagination">
+              <span>Page {page} of {totalPages}</span>
+              <div>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  disabled={page <= 1}
+                  onClick={() => setPage((p) => Math.max(p - 1, 1))}
+                  style={{ marginRight: 8 }}
+                >
+                  Previous
+                </button>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  disabled={page >= totalPages}
+                  onClick={() => setPage((p) => Math.min(p + 1, totalPages))}
+                >
+                  Next
+                </button>
+              </div>
+            </div>
           </div>
         )}
       </section>
-
-      {selectedRecordData && (
-        <section className="details-panel" aria-live="polite">
-          <div className="details-header">
-            <h2 className="details-title">Attendance Details</h2>
-            <span className={statusStyles[selectedRecordData.status] || "status-badge present"}>
-              {selectedRecordData.status}
-            </span>
-          </div>
-
-          <div className="details-grid">
-            <div className="detail-item">
-              <span className="detail-label">Employee</span>
-              <p className="detail-value">{selectedRecordData.employee}</p>
-            </div>
-
-            <div className="detail-item">
-              <span className="detail-label">Date</span>
-              <p className="detail-value">{selectedRecordData.date}</p>
-            </div>
-
-            <div className="detail-item">
-              <span className="detail-label">Check In</span>
-              <p className="detail-value">{selectedRecordData.checkIn}</p>
-            </div>
-
-            <div className="detail-item">
-              <span className="detail-label">Check Out</span>
-              <p className="detail-value">{selectedRecordData.checkOut}</p>
-            </div>
-
-            <div className="detail-item">
-              <span className="detail-label">Status</span>
-              <p className="detail-value">{selectedRecordData.status}</p>
-            </div>
-          </div>
-        </section>
-      )}
     </div>
   );
 }

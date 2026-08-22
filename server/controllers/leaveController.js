@@ -1,414 +1,233 @@
+const asyncHandler = require("../utils/asyncHandler");
 const Leave = require("../models/Leave");
-const User = require("../models/User");
+const Attendance = require("../models/Attendance");
+
+const LEAVE_TYPES = ["sick", "vacation", "personal", "other"];
+const LEAVE_STATUSES = ["pending", "approved", "rejected"];
 
 /**
- * POST /api/leaves
- * Authenticated employee only
+ * Shape leave document for client response.
  */
-exports.createLeave = async (req, res) => {
-  try {
-    const employeeId = req.user.id || req.user._id;
-    if (!employeeId) {
-      return res.status(401).json({
-        success: false,
-        message: "Unauthenticated: no user ID in request",
-      });
-    }
-
-    const { type, startDate, endDate, reason } = req.body;
-
-    // Validate leave type
-    const validTypes = ["paid", "sick", "unpaid"];
-    if (!type || !validTypes.includes(type)) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid leave type. Must be one of: paid, sick, unpaid",
-      });
-    }
-
-    // Validate start date
-    if (!startDate) {
-      return res.status(400).json({
-        success: false,
-        message: "Missing start date",
-      });
-    }
-
-    // Validate end date
-    if (!endDate) {
-      return res.status(400).json({
-        success: false,
-        message: "Missing end date",
-      });
-    }
-
-    // Validate date format and end >= start
-    const start = new Date(startDate);
-    const end = new Date(endDate);
-
-    if (isNaN(start.getTime())) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid start date format. Use YYYY-MM-DD",
-      });
-    }
-    if (isNaN(end.getTime())) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid end date format. Use YYYY-MM-DD",
-      });
-    }
-
-    if (end < start) {
-      return res.status(400).json({
-        success: false,
-        message: "End date must be after start date",
-      });
-    }
-
-    // Validate reason is provided and not empty
-    if (!reason || reason.trim() === "") {
-      return res.status(400).json({
-        success: false,
-        message: "Reason is required",
-      });
-    }
-
-    // Create leave request with status = pending
-    const leave = new Leave({
-      user: employeeId,
-      type,
-      startDate: start,
-      endDate: end,
-      reason: reason.trim(),
-      status: "pending",
-    });
-
-    await leave.save();
-
-    return res.status(201).json({
-      success: true,
-      message: "Leave request submitted",
-      leave: {
-        id: leave._id,
-        user: leave.user,
-        type: leave.type,
-        startDate: leave.startDate,
-        endDate: leave.endDate,
-        reason: leave.reason,
-        status: leave.status,
-        createdAt: leave.createdAt,
-      },
-    });
-  } catch (error) {
-    console.error("Create leave error:", error);
-    return res.status(500).json({
-      success: false,
-      message: "Internal server error during leave creation",
-    });
+const serialize = (doc) => {
+  let userPayload = doc.user;
+  if (doc.user && typeof doc.user === "object" && doc.user._id) {
+    userPayload = {
+      id: doc.user._id,
+      name: doc.user.name,
+      email: doc.user.email,
+      employeeId: doc.user.employeeId,
+      department: doc.user.department,
+      designation: doc.user.designation,
+    };
   }
+
+  return {
+    id: doc._id,
+    user: userPayload,
+    type: doc.type,
+    startDate: doc.startDate,
+    endDate: doc.endDate,
+    status: doc.status,
+    reason: doc.reason,
+    adminComments: doc.adminComments || "",
+    reviewedBy: doc.reviewedBy,
+    reviewedAt: doc.reviewedAt,
+    createdAt: doc.createdAt,
+    updatedAt: doc.updatedAt,
+  };
 };
 
 /**
- * GET /api/leaves/my
- * Authenticated employee only - return only the employee's own leave requests
+ * @route   POST /api/leave (or /api/leaves)
+ * @access  Private (Employee/User)
  */
-exports.myLeave = async (req, res) => {
-  try {
-    const employeeId = req.user.id || req.user._id;
-    if (!employeeId) {
-      return res.status(401).json({
-        success: false,
-        message: "Unauthenticated: no user ID in request",
-      });
+const createLeave = asyncHandler(async (req, res) => {
+  const { type, startDate, endDate, reason } = req.body;
+
+  if (!type || !LEAVE_TYPES.includes(type)) {
+    res.status(400);
+    throw new Error(`Valid type is required (${LEAVE_TYPES.join(", ")})`);
+  }
+
+  if (!startDate || !endDate) {
+    res.status(400);
+    throw new Error("startDate and endDate are required");
+  }
+
+  const start = new Date(startDate);
+  const end = new Date(endDate);
+
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
+    res.status(400);
+    throw new Error("Invalid start or end date format");
+  }
+
+  if (end < start) {
+    res.status(422);
+    throw new Error("End date must be on or after start date");
+  }
+
+  if (!reason || !String(reason).trim()) {
+    res.status(400);
+    throw new Error("Reason is required");
+  }
+
+  const leave = await Leave.create({
+    user: req.user._id,
+    type,
+    startDate: start,
+    endDate: end,
+    reason: String(reason).trim(),
+    status: "pending",
+  });
+
+  res.status(201).json({ leave: serialize(leave) });
+});
+
+/**
+ * @route   GET /api/leave/my (or /api/leaves/my)
+ * @access  Private (Employee/User)
+ */
+const myLeave = asyncHandler(async (req, res) => {
+  const filter = { user: req.user._id };
+
+  if (req.query.status) {
+    if (!LEAVE_STATUSES.includes(req.query.status)) {
+      res.status(400);
+      throw new Error(`Invalid status filter (${LEAVE_STATUSES.join(", ")})`);
     }
+    filter.status = req.query.status;
+  }
 
-    // Build query filter
-    const filter = { user: employeeId };
+  const leaves = await Leave.find(filter).sort({ createdAt: -1 }).lean();
+  res.status(200).json({ leaves: leaves.map(serialize) });
+});
 
-    // Optional status filter
-    const { status } = req.query;
-    if (status) {
-      const validStatuses = ["pending", "approved", "rejected"];
-      if (!validStatuses.includes(status)) {
-        return res.status(400).json({
-          success: false,
-          message: "Invalid status filter. Must be one of: pending, approved, rejected",
-        });
-      }
-      filter.status = status;
-    }
+/**
+ * @route   GET /api/leave/all (or /api/leaves/all)
+ * @access  Private/Admin
+ */
+const allLeave = asyncHandler(async (req, res) => {
+  const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
+  const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 20, 1), 100);
+  const skip = (page - 1) * limit;
 
-    const leaves = await Leave.find(filter)
+  const filter = {};
+  if (req.query.status && LEAVE_STATUSES.includes(req.query.status)) {
+    filter.status = req.query.status;
+  }
+  if (req.query.userId) {
+    filter.user = req.query.userId;
+  }
+
+  const [leaves, total] = await Promise.all([
+    Leave.find(filter)
+      .populate("user", "name email employeeId department designation")
       .sort({ createdAt: -1 })
-      .lean();
+      .skip(skip)
+      .limit(limit)
+      .lean(),
+    Leave.countDocuments(filter),
+  ]);
 
-    return res.status(200).json({
-      success: true,
-      leaves: leaves.map((leave) => ({
-        id: leave._id,
-        type: leave.type,
-        startDate: leave.startDate,
-        endDate: leave.endDate,
-        reason: leave.reason,
-        status: leave.status,
-        createdAt: leave.createdAt,
-      })),
-    });
-  } catch (error) {
-    console.error("myLeave error:", error);
-    return res.status(500).json({
-      success: false,
-      message: "Internal server error retrieving leave requests",
-    });
-  }
-};
+  res.status(200).json({
+    leaves: leaves.map(serialize),
+    page,
+    limit,
+    total,
+    totalPages: Math.max(Math.ceil(total / limit), 1),
+  });
+});
 
 /**
- * GET /api/leaves/all
- * Admin/HR only - return all leave requests with optional filters
+ * Helper to sync attendance status for approved leave dates.
  */
-exports.allLeave = async (req, res) => {
-  try {
-    // Admin role check - will integrate with Member 1's auth middleware
-    const adminId = req.user.id || req.user._id;
-    if (!adminId) {
-      return res.status(401).json({
-        success: false,
-        message: "Unauthenticated",
-      });
-    }
+const syncAttendanceForApprovedLeave = async (userId, startDate, endDate) => {
+  const current = new Date(startDate);
+  const end = new Date(endDate);
 
-    // Build query filter
-    const filter = {};
+  while (current <= end) {
+    const dayStart = new Date(Date.UTC(current.getUTCFullYear(), current.getUTCMonth(), current.getUTCDate()));
+    const dayEnd = new Date(dayStart);
+    dayEnd.setUTCDate(dayEnd.getUTCDate() + 1);
 
-    // Optional status filter
-    const { status } = req.query;
-    if (status) {
-      const validStatuses = ["pending", "approved", "rejected"];
-      if (!validStatuses.includes(status)) {
-        return res.status(400).json({
-          success: false,
-          message: "Invalid status filter. Must be one of: pending, approved, rejected",
-        });
-      }
-      filter.status = status;
-    }
-
-    // Optional userId filter
-    const { userId } = req.query;
-    if (userId) {
-      const validObjectId = /^[0-9a-f]{24}$/i.test(userId);
-      if (!validObjectId) {
-        return res.status(400).json({
-          success: false,
-          message: "Invalid userId format",
-        });
-      }
-      filter.user = userId;
-    }
-
-    // Optional startDate/endDate filter
-    const { startDate, endDate } = req.query;
-    if (startDate || endDate) {
-      if (startDate) {
-        const validStartDate = new Date(startDate);
-        if (isNaN(validStartDate)) {
-          return res.status(400).json({
-            success: false,
-            message: "Invalid startDate format. Use YYYY-MM-DD",
-          });
-        }
-        if (!filter.startDate) {
-          filter.startDate = {};
-        }
-        filter.startDate.$gte = new Date(startDate + "T00:00:00.000Z");
-      }
-      if (endDate) {
-        const validEndDate = new Date(endDate);
-        if (isNaN(validEndDate)) {
-          return res.status(400).json({
-            success: false,
-            message: "Invalid endDate format. Use YYYY-MM-DD",
-          });
-        }
-        if (!filter.endDate) {
-          filter.endDate = {};
-        }
-        filter.endDate.$lte = new Date(endDate + "T23:59:59.999Z");
-      }
-    }
-
-    // If both startDate and endDate are provided, validate startDate <= endDate
-    if (startDate && endDate) {
-      if (new Date(startDate) > new Date(endDate)) {
-        return res.status(400).json({
-          success: false,
-          message: "startDate must be before or equal to endDate",
-        });
-      }
-    }
-
-    // Populate employee name from User model
-    const leaves = await Leave.find(filter)
-      .populate("user", "name")
-      .sort({ createdAt: -1 })
-      .lean();
-
-    return res.status(200).json({
-      success: true,
-      leaves: leaves.map((l) => ({
-        id: l._id,
-        employee: l.user ? l.user.name : "Unknown",
-        type: l.type,
-        startDate: l.startDate,
-        endDate: l.endDate,
-        reason: l.reason,
-        status: l.status,
-        createdAt: l.createdAt,
-      })),
-    });
-  } catch (error) {
-    console.error("allLeave error:", error);
-    return res.status(500).json({
-      success: false,
-      message: "Internal server error retrieving all leave requests",
-    });
-  }
-};
-
-/**
- * PUT /api/leaves/:id/approve
- * Admin/HR only
- */
-exports.approveLeave = async (req, res) => {
-  try {
-    const leaveId = req.params.id;
-
-    // Validate ObjectId format
-    const validObjectId = /^[0-9a-f]{24}$/i.test(leaveId);
-    if (!validObjectId) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid leave ID format",
-      });
-    }
-
-    // Find leave request
-    const leave = await Leave.findById(leaveId).lean();
-    if (!leave) {
-      return res.status(404).json({
-        success: false,
-        message: "Leave request not found",
-      });
-    }
-
-    // Business rule: cannot approve rejected leave
-    if (leave.status === "rejected") {
-      return res.status(400).json({
-        success: false,
-        message: "Cannot approve rejected leave",
-      });
-    }
-
-    // Business rule: already approved
-    if (leave.status === "approved") {
-      return res.status(200).json({
-        success: true,
-        message: "Already approved",
-        leave: {
-          id: leave._id,
-          status: leave.status,
-        },
-      });
-    }
-
-    // Update status to approved
-    const updatedLeave = await Leave.findByIdAndUpdate(
-      leaveId,
+    await Attendance.findOneAndUpdate(
+      { user: userId, date: { $gte: dayStart, $lt: dayEnd } },
       {
-        status: "approved",
-        adminComment: req.body.comment || "",
-        reviewedBy: req.user.id || req.user._id,
-        reviewedAt: new Date(),
+        $setOnInsert: { user: userId, date: dayStart, checkIn: dayStart },
+        $set: { status: "leave" },
       },
-      { new: true, runValidators: true }
+      { upsert: true, new: true }
     );
 
-    return res.status(200).json({
-      success: true,
-      message: "Leave approved",
-      leave: {
-        id: updatedLeave._id,
-        status: updatedLeave.status,
-        adminComment: updatedLeave.adminComment,
-        reviewedBy: updatedLeave.reviewedBy,
-        reviewedAt: updatedLeave.reviewedAt,
-      },
-    });
-  } catch (error) {
-    console.error("Approve leave error:", error);
-    return res.status(500).json({
-      success: false,
-      message: "Internal server error during leave approval",
-    });
+    current.setUTCDate(current.getUTCDate() + 1);
   }
 };
 
 /**
- * PUT /api/leaves/:id/reject
- * Admin/HR only
+ * @route   PUT /api/leave/:id/approve
+ * @access  Private/Admin
  */
-exports.rejectLeave = async (req, res) => {
-  try {
-    const leaveId = req.params.id;
+const approveLeave = asyncHandler(async (req, res) => {
+  const leave = await Leave.findById(req.params.id);
 
-    // Validate ObjectId format
-    const validObjectId = /^[0-9a-f]{24}$/i.test(leaveId);
-    if (!validObjectId) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid leave ID format",
-      });
-    }
-
-    // Find leave request
-    const leave = await Leave.findById(leaveId).lean();
-    if (!leave) {
-      return res.status(404).json({
-        success: false,
-        message: "Leave request not found",
-      });
-    }
-
-    // Update status to rejected
-    const updatedLeave = await Leave.findByIdAndUpdate(
-      leaveId,
-      {
-        status: "rejected",
-        adminComment: req.body.comment || "",
-        reviewedBy: req.user.id || req.user._id,
-        reviewedAt: new Date(),
-      },
-      { new: true, runValidators: true }
-    );
-
-    return res.status(200).json({
-      success: true,
-      message: "Leave rejected",
-      leave: {
-        id: updatedLeave._id,
-        status: updatedLeave.status,
-        adminComment: updatedLeave.adminComment,
-        reviewedBy: updatedLeave.reviewedBy,
-        reviewedAt: updatedLeave.reviewedAt,
-      },
-    });
-  } catch (error) {
-    console.error("Reject leave error:", error);
-    return res.status(500).json({
-      success: false,
-      message: "Internal server error during leave rejection",
-    });
+  if (!leave) {
+    res.status(404);
+    throw new Error("Leave request not found");
   }
-};
+
+  if (leave.status !== "pending") {
+    res.status(409);
+    throw new Error(`Only pending leave requests can be approved (current: ${leave.status})`);
+  }
+
+  const adminComments = String(req.body.adminComments || "").trim();
+
+  leave.status = "approved";
+  leave.adminComments = adminComments;
+  leave.reviewedBy = req.user._id;
+  leave.reviewedAt = new Date();
+
+  await leave.save();
+
+  // Sync attendance records for approved leave date range
+  await syncAttendanceForApprovedLeave(leave.user, leave.startDate, leave.endDate);
+
+  res.status(200).json({ leave: serialize(leave) });
+});
+
+/**
+ * @route   PUT /api/leave/:id/reject
+ * @access  Private/Admin
+ */
+const rejectLeave = asyncHandler(async (req, res) => {
+  const adminComments = String(req.body.adminComments || "").trim();
+
+  if (!adminComments) {
+    res.status(400);
+    throw new Error("Rejection comment is required");
+  }
+
+  const leave = await Leave.findById(req.params.id);
+
+  if (!leave) {
+    res.status(404);
+    throw new Error("Leave request not found");
+  }
+
+  if (leave.status !== "pending") {
+    res.status(409);
+    throw new Error(`Only pending leave requests can be rejected (current: ${leave.status})`);
+  }
+
+  leave.status = "rejected";
+  leave.adminComments = adminComments;
+  leave.reviewedBy = req.user._id;
+  leave.reviewedAt = new Date();
+
+  await leave.save();
+
+  res.status(200).json({ leave: serialize(leave) });
+});
+
+module.exports = { createLeave, myLeave, allLeave, approveLeave, rejectLeave };

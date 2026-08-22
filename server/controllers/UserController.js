@@ -7,15 +7,13 @@ const User = require("../models/User");
  * PUT /api/users/profile. Anything else present in req.body is silently
  * dropped (not merged, not reported as an error) per Rules.md §2.2.
  */
-const EMPLOYEE_EDITABLE_FIELDS = ["phone", "address", "profilePicture"];
+const EMPLOYEE_EDITABLE_FIELDS = ["phone", "address", "profilePictureUrl"];
 
 /**
  * Fields an Admin is allowed to change on any user via PUT /api/users/:id.
  * NOTE: `password` is intentionally excluded even though it "belongs" to
  * the user, because this route updates via `findByIdAndUpdate`, which
- * bypasses the User model's `pre("save")` hashing hook. Accepting a raw
- * password here would persist it unhashed. Password resets must go
- * through a dedicated, `.save()`-based endpoint (out of scope here).
+ * bypasses the User model's `pre("save")` hashing hook.
  */
 const ADMIN_EDITABLE_FIELDS = [
   "name",
@@ -23,20 +21,16 @@ const ADMIN_EDITABLE_FIELDS = [
   "employeeId",
   "phone",
   "address",
-  "jobTitle",
+  "designation",
   "department",
-  "salary",
   "role",
   "isActive",
   "isVerified",
-  "profilePicture",
+  "profilePictureUrl",
 ];
 
 /**
  * Shapes a User document into a safe, client-facing profile payload.
- * Relies on the fact that `password` has `select: false` on the schema,
- * but we still build an explicit allow-list rather than spreading the
- * document, so a future schema field can't leak by accident.
  */
 const buildProfileResponse = (user) => ({
   id: user._id,
@@ -48,25 +42,20 @@ const buildProfileResponse = (user) => ({
   isActive: user.isActive,
   phone: user.phone,
   address: user.address,
-  jobTitle: user.jobTitle,
+  designation: user.designation,
   department: user.department,
-  salary: user.salary,
-  profilePicture: user.profilePicture,
+  profilePictureUrl: user.profilePictureUrl,
   createdAt: user.createdAt,
   updatedAt: user.updatedAt,
 });
 
 /**
- * Escapes user-supplied text before it's dropped into a `RegExp`, so the
- * admin "search" query param on getEmployeesList can't be used to build
- * an arbitrary/expensive regex.
+ * Escapes user-supplied text before it's dropped into a `RegExp`.
  */
 const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /**
- * Picks only the keys in `allowedFields` that are actually present on
- * `source`, so untouched fields are never included in the $set (and
- * therefore can't be accidentally cleared).
+ * Picks only the keys in `allowedFields` that are actually present on `source`.
  */
 const pickAllowedFields = (source, allowedFields) => {
   const picked = {};
@@ -81,16 +70,9 @@ const pickAllowedFields = (source, allowedFields) => {
 /**
  * @route   GET /api/users/profile
  * @access  Private (any authenticated user)
- * @desc    Return the caller's own profile. The target user is derived
- *          exclusively from the verified JWT (`req.user`, set by
- *          `protect`) — never from a client-supplied id — so an
- *          employee can never fetch another employee's profile through
- *          this endpoint.
+ * @desc    Return the caller's own profile.
  */
 const getUserProfile = asyncHandler(async (req, res) => {
-  // req.user is already the full (password-less) document attached by
-  // `protect`, but we re-fetch so the response reflects the latest data
-  // even if something upstream mutated req.user in-memory.
   const user = await User.findById(req.user._id);
 
   if (!user) {
@@ -104,14 +86,7 @@ const getUserProfile = asyncHandler(async (req, res) => {
 /**
  * @route   PUT /api/users/profile
  * @access  Private (any authenticated user)
- * @desc    Self-service profile update for Standard Employees (and
- *          Admins editing their own profile through the same "my
- *          profile" surface). Only `phone`, `address`, and
- *          `profilePicture` can be changed here — `salary`, `jobTitle`,
- *          `role`, and `email` are never accepted, regardless of what
- *          the request body contains. Admins who need to edit another
- *          user's full record use `updateUserByAdmin` via
- *          PUT /api/users/:id instead.
+ * @desc    Self-service profile update for Standard Employees.
  */
 const updateUserProfile = asyncHandler(async (req, res) => {
   const updates = pickAllowedFields(req.body, EMPLOYEE_EDITABLE_FIELDS);
@@ -142,15 +117,10 @@ const updateUserProfile = asyncHandler(async (req, res) => {
 /**
  * @route   PUT /api/users/:id
  * @access  Private/Admin
- * @desc    Full-record update of any user, for Admins only. The route is
- *          additionally locked down by `authorizeRoles("Admin")`, and we
- *          re-check `req.user.role === "Admin"` here as defense-in-depth
- *          in case this controller is ever reached through a different
- *          route composition. `:id` (never req.body) determines the
- *          target user.
+ * @desc    Full-record update of any user, for Admins only.
  */
 const updateUserByAdmin = asyncHandler(async (req, res) => {
-  if (req.user.role !== "Admin") {
+  if (req.user.role !== "admin") {
     res.status(403);
     throw new Error("Forbidden: only Admins can update other users");
   }
@@ -163,8 +133,6 @@ const updateUserByAdmin = asyncHandler(async (req, res) => {
   }
 
   const updates = pickAllowedFields(req.body, ADMIN_EDITABLE_FIELDS);
-  // Belt-and-braces: even if "password" were ever added to the allow-list
-  // by mistake, strip it before it can reach the update.
   delete updates.password;
 
   if (Object.keys(updates).length === 0) {
@@ -183,9 +151,6 @@ const updateUserByAdmin = asyncHandler(async (req, res) => {
     updates.employeeId = String(updates.employeeId).trim();
   }
 
-  // Pre-check uniqueness for email/employeeId so we return a clean 409
-  // instead of a raw Mongoose E11000 duplicate-key error bubbling up to
-  // the generic error handler.
   if (updates.email || updates.employeeId) {
     const conflict = await User.findOne({
       _id: { $ne: id },
@@ -222,12 +187,10 @@ const updateUserByAdmin = asyncHandler(async (req, res) => {
 /**
  * @route   GET /api/users/
  * @access  Private/Admin
- * @desc    Paginated, filterable list of all users. Admin-only. Supports
- *          `page`, `limit`, `role`, `isActive`, and a `search` term
- *          matched against name/email/employeeId.
+ * @desc    Paginated, filterable list of all users. Admin-only.
  */
 const getEmployeesList = asyncHandler(async (req, res) => {
-  if (req.user.role !== "Admin") {
+  if (req.user.role !== "admin") {
     res.status(403);
     throw new Error("Forbidden: only Admins can list users");
   }
@@ -238,7 +201,7 @@ const getEmployeesList = asyncHandler(async (req, res) => {
 
   const filter = {};
 
-  if (req.query.role && ["Employee", "Admin"].includes(req.query.role)) {
+  if (req.query.role && ["user", "admin"].includes(req.query.role)) {
     filter.role = req.query.role;
   }
 
@@ -269,9 +232,69 @@ const getEmployeesList = asyncHandler(async (req, res) => {
   });
 });
 
+/**
+ * @route   POST /api/users/
+ * @access  Private/Admin
+ * @desc    Create a new employee account directly by Admin.
+ */
+const createEmployeeByAdmin = asyncHandler(async (req, res) => {
+  if (req.user.role !== "admin") {
+    res.status(403);
+    throw new Error("Forbidden: only Admins can create new employees");
+  }
+
+  const { name, email, password, role, employeeId, phone, address, designation, department } = req.body;
+
+  if (!name || !email || !password) {
+    res.status(400);
+    throw new Error("Name, email, and password are required");
+  }
+
+  if (password.length < 8) {
+    res.status(400);
+    throw new Error("Password must be at least 8 characters long");
+  }
+
+  const normalizedEmail = String(email).toLowerCase().trim();
+  const trimmedEmployeeId = employeeId ? String(employeeId).trim() : undefined;
+
+  const existingUser = await User.findOne({
+    $or: [
+      { email: normalizedEmail },
+      ...(trimmedEmployeeId ? [{ employeeId: trimmedEmployeeId }] : []),
+    ],
+  });
+
+  if (existingUser) {
+    res.status(409);
+    throw new Error(
+      existingUser.email === normalizedEmail
+        ? "An account with this email already exists"
+        : "An account with this employee ID already exists"
+    );
+  }
+
+  const newUser = await User.create({
+    name: name.trim(),
+    email: normalizedEmail,
+    password,
+    role: role && ["user", "admin"].includes(role) ? role : "user",
+    employeeId: trimmedEmployeeId,
+    phone: phone ? String(phone).trim() : "",
+    address: address ? String(address).trim() : "",
+    designation: designation ? String(designation).trim() : "",
+    department: department ? String(department).trim() : "",
+    isVerified: true,
+    isActive: true,
+  });
+
+  res.status(201).json({ user: buildProfileResponse(newUser) });
+});
+
 module.exports = {
   getUserProfile,
   updateUserProfile,
   updateUserByAdmin,
   getEmployeesList,
+  createEmployeeByAdmin,
 };

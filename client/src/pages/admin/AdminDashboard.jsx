@@ -1,56 +1,20 @@
-const summaryStats = [
-  { label: "Total Employees", value: 25 },
-  { label: "Present Today", value: 20 },
-  { label: "On Leave", value: 3 },
-  { label: "Pending Leave Requests", value: 2 },
-];
-
-const recentLeaveRequests = [
-  {
-    name: "Aisha Patel",
-    type: "Sick Leave",
-    startDate: "2026-08-20",
-    endDate: "2026-08-22",
-    status: "Pending",
-  },
-  {
-    name: "Daniel Kim",
-    type: "Annual Leave",
-    startDate: "2026-08-24",
-    endDate: "2026-08-27",
-    status: "Approved",
-  },
-  {
-    name: "Priya Shah",
-    type: "Personal Leave",
-    startDate: "2026-08-21",
-    endDate: "2026-08-21",
-    status: "Rejected",
-  },
-];
-
-const todayAttendance = [
-  { name: "John Carter", checkIn: "09:00 AM", checkOut: "06:00 PM", status: "Present" },
-  { name: "Liam Nguyen", checkIn: "09:30 AM", checkOut: "—", status: "Absent" },
-  { name: "Emma Wilson", checkIn: "09:15 AM", checkOut: "02:30 PM", status: "Half-day" },
-  { name: "Noah Brown", checkIn: "—", checkOut: "—", status: "Leave" },
-];
+import { useState, useEffect, useCallback } from "react";
+import { Link } from "react-router-dom";
+import * as userService from "../../services/userService";
+import * as attendanceService from "../../services/attendanceService";
+import * as leaveService from "../../services/leaveService";
 
 const statusStyles = {
-  Pending: "status-badge pending",
-  Approved: "status-badge approved",
-  Rejected: "status-badge rejected",
-  Present: "status-badge present",
-  Absent: "status-badge absent",
-  "Half-day": "status-badge half-day",
-  Leave: "status-badge leave",
+  approved: "status-badge approved",
+  rejected: "status-badge rejected",
+  pending: "status-badge pending",
 };
 
 const dashboardStyles = `
   .admin-dashboard {
     display: flex;
     flex-direction: column;
-    gap: 28px;
+    gap: 24px;
     color: #111827;
     font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   }
@@ -58,7 +22,7 @@ const dashboardStyles = `
   .admin-dashboard-header {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 6px;
   }
 
   .admin-dashboard-title {
@@ -77,7 +41,7 @@ const dashboardStyles = `
 
   .summary-grid {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
     gap: 18px;
   }
 
@@ -90,15 +54,17 @@ const dashboardStyles = `
   }
 
   .summary-label {
-    margin: 0 0 14px;
+    margin: 0 0 10px;
     color: #6b7280;
-    font-size: 0.9rem;
-    font-weight: 600;
+    font-size: 0.88rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
   }
 
   .summary-value {
     margin: 0;
-    font-size: clamp(1.7rem, 2vw, 2.4rem);
+    font-size: 2.2rem;
     font-weight: 800;
     letter-spacing: -0.04em;
     color: #111827;
@@ -124,6 +90,17 @@ const dashboardStyles = `
     font-size: 1.2rem;
     font-weight: 800;
     color: #111827;
+  }
+
+  .panel-link {
+    font-size: 0.88rem;
+    font-weight: 700;
+    color: #2563eb;
+    text-decoration: none;
+  }
+
+  .panel-link:hover {
+    text-decoration: underline;
   }
 
   .table-wrap {
@@ -154,212 +131,185 @@ const dashboardStyles = `
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    padding: 6px 10px;
+    padding: 4px 10px;
     border-radius: 999px;
     font-size: 0.75rem;
     font-weight: 700;
-    border: 1px solid transparent;
-    white-space: nowrap;
   }
 
-  .status-badge.pending,
-  .status-badge.approved,
-  .status-badge.rejected,
-  .status-badge.present,
-  .status-badge.absent,
-  .status-badge.half-day,
-  .status-badge.leave {
-    text-transform: capitalize;
+  .status-badge.pending { background: #fdf3dc; color: #b9790a; }
+  .status-badge.approved { background: #e6f6ec; color: #1e9e5a; }
+  .status-badge.rejected { background: #fbeaea; color: #d64545; }
+
+  .btn-action {
+    border: none;
+    border-radius: 8px;
+    padding: 6px 12px;
+    font-weight: 700;
+    cursor: pointer;
+    font-size: 0.85rem;
+    margin-right: 6px;
   }
 
-  .status-badge.pending {
-    background: #fff7ed;
-    color: #c2410c;
-    border-color: #fdba74;
-  }
+  .btn-approve { background: #dcfce7; color: #166534; }
+  .btn-reject { background: #fee2e2; color: #991b1b; }
+  .btn-approve:hover, .btn-reject:hover { opacity: 0.9; }
 
-  .status-badge.approved,
-  .status-badge.present {
-    background: #ecfdf5;
-    color: #047857;
-    border-color: #6ee7b7;
-  }
-
-  .status-badge.rejected,
-  .status-badge.absent {
-    background: #fef2f2;
-    color: #b91c1c;
-    border-color: #fca5a5;
-  }
-
-  .status-badge.half-day {
-    background: #eff6ff;
-    color: #1d4ed8;
-    border-color: #93c5fd;
-  }
-
-  .status-badge.leave {
-    background: #f5f3ff;
-    color: #6d28d9;
-    border-color: #c4b5fd;
-  }
-
-  .state-box {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    min-height: 140px;
-    padding: 20px 16px;
-    border-radius: 14px;
-    background: linear-gradient(180deg, #f9fafb 0%, #f3f4f6 100%);
-    border: 1px dashed #d1d5db;
-    color: #6b7280;
+  .alert-success {
+    padding: 12px 16px;
+    background: #f0fdf4;
+    border: 1px solid #bbf7d0;
+    border-radius: 10px;
+    color: #15803d;
     font-weight: 600;
-    text-align: center;
-    line-height: 1.5;
-  }
-
-  .state-box.loading {
-    color: #475569;
-  }
-
-  .state-box.error {
-    background: linear-gradient(180deg, #fff7ed 0%, #fffbeb 100%);
-    border-color: #fdba74;
-    color: #9a4d00;
-  }
-
-  @media (max-width: 900px) {
-    .summary-grid {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-  }
-
-  @media (max-width: 640px) {
-    .summary-grid {
-      grid-template-columns: 1fr;
-    }
-
-    .panel {
-      padding: 16px 12px;
-    }
   }
 `;
 
+const formatDate = (isoString) => {
+  if (!isoString) return "-";
+  return new Date(isoString).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+};
+
 export default function AdminDashboard() {
-  const isLoading = false;
-  const isError = false;
+  const [stats, setStats] = useState({
+    totalEmployees: 0,
+    presentToday: 0,
+    pendingLeaves: 0,
+  });
+  const [pendingQueue, setPendingQueue] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [successMsg, setSuccessMsg] = useState("");
 
-  if (isLoading) {
-    return (
-      <div className="admin-dashboard">
-        <style>{dashboardStyles}</style>
-        <div className="state-box loading">Loading dashboard data...</div>
-      </div>
-    );
-  }
+  const loadDashboard = useCallback(async () => {
+    setLoading(true);
+    try {
+      const todayStr = new Date().toISOString().split("T")[0];
 
-  if (isError) {
-    return (
-      <div className="admin-dashboard">
-        <style>{dashboardStyles}</style>
-        <div className="state-box error">Unable to load dashboard data right now.</div>
-      </div>
-    );
-  }
+      const [usersData, attendanceData, pendingLeavesData] = await Promise.all([
+        userService.getUsers({ limit: 1 }),
+        attendanceService.getAllAttendance({ date: todayStr }).catch(() => ({ total: 0 })),
+        leaveService.getAllLeaveRequests({ status: "pending" }),
+      ]);
+
+      setStats({
+        totalEmployees: usersData.totalCount || 0,
+        presentToday: attendanceData.total || 0,
+        pendingLeaves: pendingLeavesData.total || 0,
+      });
+
+      setPendingQueue(pendingLeavesData.leaves || []);
+    } catch {
+      // silent fallback
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadDashboard();
+  }, [loadDashboard]);
+
+  const handleQuickApprove = async (id) => {
+    try {
+      await leaveService.approveLeaveRequest(id, "Quick approved from dashboard");
+      setSuccessMsg("Leave request approved & attendance synced!");
+      loadDashboard();
+    } catch {
+      // handled
+    }
+  };
+
+  const handleQuickReject = async (id) => {
+    const comment = window.prompt("Enter rejection reason:");
+    if (!comment) return;
+    try {
+      await leaveService.rejectLeaveRequest(id, comment);
+      setSuccessMsg("Leave request rejected.");
+      loadDashboard();
+    } catch {
+      // handled
+    }
+  };
 
   return (
     <div className="admin-dashboard">
       <style>{dashboardStyles}</style>
 
       <header className="admin-dashboard-header">
-        <h1 className="admin-dashboard-title">Admin Dashboard</h1>
-        <p className="admin-dashboard-subtitle">Overview of your organization&apos;s workforce.</p>
+        <h1 className="admin-dashboard-title">HR Control Dashboard</h1>
+        <p className="admin-dashboard-subtitle">Real-time overview of organization operations and queues.</p>
       </header>
 
-      <section className="summary-grid" aria-label="Admin summary statistics">
-        {summaryStats.map((card) => (
-          <article key={card.label} className="summary-card">
-            <p className="summary-label">{card.label}</p>
-            <p className="summary-value">{card.value}</p>
-          </article>
-        ))}
+      {successMsg && <div className="alert-success">{successMsg}</div>}
+
+      {/* Stats Strip */}
+      <section className="summary-grid">
+        <article className="summary-card">
+          <p className="summary-label">Total Headcount</p>
+          <p className="summary-value" style={{ color: "#2563eb" }}>{stats.totalEmployees}</p>
+        </article>
+        <article className="summary-card">
+          <p className="summary-label">Present Today</p>
+          <p className="summary-value" style={{ color: "#16a34a" }}>{stats.presentToday}</p>
+        </article>
+        <article className="summary-card">
+          <p className="summary-label">Pending Leave Queue</p>
+          <p className="summary-value" style={{ color: "#d97706" }}>{stats.pendingLeaves}</p>
+        </article>
       </section>
 
-      <section className="panel" aria-labelledby="recent-leave-requests-title">
+      {/* Pending Leave Approvals Queue */}
+      <section className="panel">
         <div className="panel-header">
-          <h2 id="recent-leave-requests-title" className="panel-title">
-            Recent Leave Requests
-          </h2>
+          <h2 className="panel-title">Pending Leave Approvals</h2>
+          <Link to="/admin/leaves" className="panel-link">Manage Full Queue →</Link>
         </div>
 
-        {recentLeaveRequests.length === 0 ? (
-          <div className="state-box empty">No leave requests found.</div>
+        {loading ? (
+          <p>Loading pending queue...</p>
+        ) : pendingQueue.length === 0 ? (
+          <p style={{ color: "#64748b" }}>All leave applications processed! Queue is empty.</p>
         ) : (
           <div className="table-wrap">
             <table>
               <thead>
                 <tr>
-                  <th>Employee name</th>
-                  <th>Leave type</th>
-                  <th>Start date</th>
-                  <th>End date</th>
-                  <th>Status</th>
+                  <th>Employee</th>
+                  <th>Leave Type</th>
+                  <th>Dates</th>
+                  <th>Reason</th>
+                  <th>Actions</th>
                 </tr>
               </thead>
               <tbody>
-                {recentLeaveRequests.map((request) => (
-                  <tr key={`${request.name}-${request.startDate}`}>
-                    <td>{request.name}</td>
-                    <td>{request.type}</td>
-                    <td>{request.startDate}</td>
-                    <td>{request.endDate}</td>
-                    <td>
-                      <span className={statusStyles[request.status] || "status-badge pending"}>
-                        {request.status}
-                      </span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
+                {pendingQueue.slice(0, 5).map((item) => {
+                  const empName = typeof item.user === "object" && item.user ? item.user.name : "Employee";
 
-      <section className="panel" aria-labelledby="today-attendance-title">
-        <div className="panel-header">
-          <h2 id="today-attendance-title" className="panel-title">
-            Today&apos;s Attendance
-          </h2>
-        </div>
-
-        {todayAttendance.length === 0 ? (
-          <div className="state-box empty">No attendance records available for today.</div>
-        ) : (
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Employee name</th>
-                  <th>Check-in</th>
-                  <th>Check-out</th>
-                  <th>Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {todayAttendance.map((entry) => (
-                  <tr key={`${entry.name}-${entry.checkIn}`}>
-                    <td>{entry.name}</td>
-                    <td>{entry.checkIn}</td>
-                    <td>{entry.checkOut}</td>
-                    <td>
-                      <span className={statusStyles[entry.status] || "status-badge present"}>
-                        {entry.status}
-                      </span>
-                    </td>
-                  </tr>
-                ))}
+                  return (
+                    <tr key={item.id}>
+                      <td style={{ fontWeight: 700 }}>{empName}</td>
+                      <td style={{ textTransform: "capitalize" }}>{item.type}</td>
+                      <td>{formatDate(item.startDate)} - {formatDate(item.endDate)}</td>
+                      <td>{item.reason}</td>
+                      <td>
+                        <button
+                          type="button"
+                          className="btn-action btn-approve"
+                          onClick={() => handleQuickApprove(item.id)}
+                        >
+                          Approve
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-action btn-reject"
+                          onClick={() => handleQuickReject(item.id)}
+                        >
+                          Reject
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
