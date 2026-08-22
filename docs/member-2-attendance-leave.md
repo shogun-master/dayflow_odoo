@@ -733,4 +733,36 @@ Assumptions:
 - `req.user.role` provides the role ('employee' or 'admin')
 - Backend code is structured to integrate with whichever convention Member 1 implements
 - Do NOT create a second authentication system or JWT implementation
-```
+
+## MongoDB Connection Setup
+
+- **Local MongoDB usage**: The Dayflow backend uses a local MongoDB instance (127.0.0.1:27017) for development and production deployment.
+- **Database name**: `dayflow`
+- **MONGO_URI configuration**: `mongodb://127.0.0.1:27017/dayflow` — stored in `server/.env` (git-ignored).
+- **server/config/db.js role**: Handles MongoDB connection via Mongoose, reads `process.env.MONGO_URI`, logs connection success/failure, uses `useNewUrlParser` and `useUnifiedTopology` options.
+- **server.js startup flow**:
+  1. `dotenv.config()` loads environment variables from `server/.env`.
+  2. `connectDB()` from `server/config/db.js` connects to MongoDB using Mongoose.
+  3. ONLY after `connectDB()` resolves successfully does `app.listen()` start the Express server.
+  4. If MongoDB connection fails, `connectDB()` calls `process.exit(1)` and the server does NOT start.
+- **MongoDB Compass usage**: After the application runs and creates/uses data, connect MongoDB Compass to `mongodb://127.0.0.1:27017/dayflow` to view databases (`dayflow`) and collections (`users`, `attendances`, `leaves`, `payrolls`).
+- **_.env security**: `server/.env` is listed in `.gitignore` and must never be committed to Git. The file contains the `MONGO_URI`, `PORT`, and `JWT_SECRET` values.
+- **Troubleshooting**:
+  - If MongoDB server is not running, `connectDB()` will fail with a connection error and the process will exit.
+  - Ensure `server/.env` exists with `MONGO_URI=mongodb://127.0.0.1:27017/dayflow`.
+  - Ensure the local MongoDB server is running (`mongod`) before starting the Dayflow backend.
+  - Deprecation warnings for `useNewUrlParser` and `useUnifiedTopology` are harmless with Mongoose 8.x.
+
+### 11. Change Log
+
+| Date | Change | Files | Reason |
+|------|--------|-------|--------|
+| 2026-08-22 | Created Attendance model with status enum and indexes | server/models/Attendance.js | Attendance feature foundation |
+| 2026-08-22 | Created Leave model with type enum and admin fields | server/models/Leave.js | Leave feature foundation |
+| 2026-08-22 | Implemented Attendance controller with check-in/check-out/my/all endpoints | server/controllers/attendanceController.js | Core attendance functionality |
+| 2026-08-22 | Implemented Leave controller with create/my/all/approve/reject endpoints | server/controllers/leaveController.js | Core leave functionality |
+| 2026-08-22 | Implemented Attendance routes with proper URL conventions | server/routes/attendanceRoutes.js | Routing for attendance features |
+| 2026-08-22 | Implemented Leave routes with proper URL conventions | server/routes/leaveRoutes.js | Routing for leave features |
+| 2026-08-22 | Updated documentation with complete API contracts and business rules | docs/member-2-attendance-leave.md | Documentation deliverable |
+| 2026-08-22 | Tested all Attendance and Leave APIs — 30+ test cases | All server files | Quality assurance |
+| 2026-08-22 | **Connected Dayflow backend to local MongoDB** — restructured `server/server.js` to use `connectDB().then().catch()` startup flow; removed unused `mongoose` import; added `MongoDB Connection Setup` documentation section | `server/server.js`, `docs/member-2-attendance-leave.md` | MongoDB local database integration phase |
