@@ -1,6 +1,6 @@
 const express = require("express");
 const dotenv = require("dotenv");
-const connectDB = require("./config/db").default;
+const connectDB = require("./config/db");
 const cors = require("cors");
 
 dotenv.config();
@@ -19,12 +19,12 @@ connectDB()
       res.json({ message: "Dayflow API is running" });
     });
 
-// API routes
-app.use("/api/auth", require("./routes/authRoutes"));
-app.use("/api/users", require("./routes/userRoutes"));
-app.use("/api/attendance", require("./routes/attendanceRoutes"));
-app.use("/api/leave", require("./routes/leaveRoutes"));
-app.use("/api/payroll", require("./routes/payrollRoutes"));
+    // API routes
+    app.use("/api/auth", require("./routes/authRoutes"));
+    app.use("/api/users", require("./routes/UserRoutes"));
+    app.use("/api/attendance", require("./routes/attendanceRoutes"));
+    app.use("/api/leave", require("./routes/leaveRoutes"));
+    app.use("/api/payroll", require("./routes/payrollRoutes"));
 
     // Error middleware
     app.use((req, res) => {
