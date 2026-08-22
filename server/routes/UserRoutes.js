@@ -1,12 +1,25 @@
 const express = require("express");
+const { protect, authorizeRoles } = require("../middleware/authMiddleware");
+const {
+  getUserProfile,
+  updateUserProfile,
+  updateUserByAdmin,
+  getEmployeesList,
+} = require("../controllers/UserController");
+
 const router = express.Router();
 
-router.get("/profile", (req, res) => {
-  res.json({ message: "User profile endpoint - will implement later" });
-});
+// GET /api/users/profile — any authenticated user, returns their own profile
+router.get("/profile", protect, getUserProfile);
 
-router.put("/profile", (req, res) => {
-  res.json({ message: "User update profile endpoint - will implement later" });
-});
+// PUT /api/users/profile — any authenticated user, self-service update
+// (allow-listed to phone/address/profilePicture inside the controller)
+router.put("/profile", protect, updateUserProfile);
+
+// GET /api/users/ — Admin-only, paginated list of all users
+router.get("/", protect, authorizeRoles("Admin"), getEmployeesList);
+
+// PUT /api/users/:id — Admin-only, full-record update of any user
+router.put("/:id", protect, authorizeRoles("Admin"), updateUserByAdmin);
 
 module.exports = router;
